@@ -364,6 +364,12 @@ class IHUB_GoodweDriver implements IHUB_InverterDriverInterface
     // Sungrow-WiNet-S-Muster oben: EINE wiederverwendete Verbindung fuer den
     // gesamten Lesezyklus verkuerzt das Konfliktfenster von mehreren Sekunden
     // auf einen Bruchteil.
+    /** Gesamt-SOC: Batterie 1 allein, bei zwei vorhandenen Batterien der Mittelwert (Kapazitäten sind nicht lesbar, daher ungewichtet). */
+    public static function totalSoc(float $soc1, float $soc2, bool $bat2Present): int
+    {
+        return (int)round($bat2Present ? (($soc1 + $soc2) / 2.0) : $soc1);
+    }
+
     public function readFast($mb, $hub)
     {
         $mb->beginBatch();
@@ -438,7 +444,10 @@ class IHUB_GoodweDriver implements IHUB_InverterDriverInterface
         $bat2Active = $hub->GetPropBool('GroupBat2') && ($bat2blk !== null);
         $soc1 = ($bms !== null) ? (float)$mb->u16($bms, 8)  : 0.0;
         $soc2 = ($bms !== null) ? (float)$mb->u16($bms, 26) : 0.0;
-        $hub->SetVarInt('soc', (int)round($bat2Active ? (($soc1 + $soc2) / 2.0) : $soc1));
+        // Batterie 2 zählt für den Gesamt-SOC nur, wenn sie wirklich da ist (Spannung > 0, BMS oder DSP). Eine abwesende zweite Batterie liefert
+        // überall 0 und halbierte den Gesamt-SOC (Fund 22.11.2026: eine Batterie mit 62 % zeigte 31 %, weil die Gruppe "Batterie 2" an war).
+        $v2 = (($bms !== null) ? $mb->u16($bms, 24) : 0) + (($bat2blk !== null) ? $mb->u16($bat2blk, 0) : 0);
+        $hub->SetVarInt('soc', self::totalSoc($soc1, $soc2, $bat2Active && $v2 > 0));
 
         if ($hub->GetPropBool('EnableTracker1')) {
             $hub->SetVarFloat('pv1_voltage', $mb->u16($inv, 0) / 10.0);

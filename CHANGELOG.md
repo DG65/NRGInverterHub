@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.97.2 (2026-11-22)
+
+- **GoodWe: Gesamt-SOC bei nur einer Batterie.** Eine Installation mit einer Batterie zeigte im InverterHub 31 % statt 62 % SOC: Bei eingeschalteter Gruppe „Batterie 2“ wurde der Gesamt-SOC als Mittelwert beider Batterien gebildet, die nicht vorhandene zweite lieferte überall 0 und halbierte den Wert. Die zweite Batterie zählt jetzt nur noch, wenn sie vorhanden ist (BMS-Spannung 47924 oder DSP-Spannung 35262 größer 0); sonst gilt Batterie 1 allein. Bei zwei vorhandenen Batterien bleibt es der Mittelwert, ungewichtet, weil die Kapazitäten nicht lesbar sind. Neuer Prüfstand `.tools/test-goodwe-soc.php`. Die Werte `bat2_soc` und die übrigen Batterie-2-Werte ändern sich nicht.
+
 ## 0.97.1 (2026-11-20)
 
 - **Victron: Regelkreis für Halten und Akku ±W läuft in der Instanz (über Modbus, ungetestet).** Der Adapter rechnete den Netzsollwert (Vorsteuerung aus Last und PV, Rückführung über Netz und Akkuleistung) nur beim Schreiben von `ctl_rc_mode`; das Energiemanagement schreibt höchstens alle 30 bis 60 s nach, die Regelung war dann entsprechend grob (Hinweis EMS, 20.11.2026). Jetzt rechnet und schreibt die Instanz in ihrem schnellen Zyklus alle 10 s selbst, mit den gemerkten Vorgaben. **Nur bis 90 s nach dem letzten Modus-Befehl von außen**: bleibt der aus, endet auch der Regelkreis, und der Zeitgeber von hub4control (180 bis 300 s) holt Victron zurück; der Totmann liegt also weiter beim Gerät. Gilt nicht für Modus 0 und 3 (feste Vorgabe) und nicht mit dem MQTT-Weg (feste Overrides).
