@@ -2854,6 +2854,17 @@ This KOSTAL HTTP API does not provide a battery temperature, so it is not read i
         }
     }
 
+    // Ein verworfener Lesefehler (Leistung weit über der Gerätegrenze): Debug-Meldung bei jedem Fall, ins Meldungsfenster höchstens einmal je Stunde und Größe.
+    public function NoteOutlier(string $ident, float $value, float $limitW)
+    {
+        $this->SendDebug('Outlier', sprintf('%s: %.0f W discarded (limit %.0f W)', $ident, $value, $limitW), 0);
+        $key = 'OutlierLog_' . $ident;
+        if (time() - (int)$this->GetBuffer($key) >= 3600) {
+            $this->SetBuffer($key, (string)time());
+            $this->LogMessage(IHUB_Text::t('Implausible power for "%s" discarded (%s W, more than three times the rated power of the device) - probably a single Modbus outlier.', $ident, round($value)), KL_WARNING);
+        }
+    }
+
     public function SetVarBool(string $ident, bool $value)
     {
         $vid = $this->FindVarByIdent($ident);

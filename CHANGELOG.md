@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.97.3 (2026-12-01)
+
+- **GoodWe: absurde Leistungswerte aus einem Lesefehler werden verworfen.** Im Archiv von `bat_total_pwr` stand am 24.11.2026 ein Wert von 8.430.365 W (Anlage Privat, Fund aus der EMS-Sitzung); das Höherwort des 32-Bit-Registers war 0x0080 statt 0xFFFF, also ein verrutschter Lesevorgang. Die EMS-Bilanz rechnete daraus 80 kWh Entladung. Jetzt schreibt der Treiber `bat_total_pwr`, `bat1_pwr`, `bat2_pwr` und `ac_power` nicht, wenn der Betrag das Dreifache der Nennleistung des Wechselrichters übersteigt (Register 35001, `dev_rated_w`, vom Gerät, keine feste Anlagengröße); der alte Stand bleibt stehen, eine Debug-Meldung kommt bei jedem Fall, ins Meldungsfenster höchstens einmal je Stunde und Größe. Ohne bekannte Nennleistung (bis zum ersten langsamen Zyklus) gilt keine Grenze. **Grenze:** Ein Lesefehler mit kleinerem Betrag (zum Beispiel 65 kW bei 29,9 kW Nennleistung bleibt knapp unter der Grenze von 89,7 kW) wird so nicht erkannt. Die Ursache des verrutschten Lesens ist nicht geklärt. Andere Hersteller und `pv_total`, `meter_total` sind nicht angefasst.
+
 ## 0.97.2 (2026-11-22)
 
 - **GoodWe: Gesamt-SOC bei nur einer Batterie.** Eine Installation mit einer Batterie zeigte im InverterHub 31 % statt 62 % SOC: Bei eingeschalteter Gruppe „Batterie 2“ wurde der Gesamt-SOC als Mittelwert beider Batterien gebildet, die nicht vorhandene zweite lieferte überall 0 und halbierte den Wert. Die zweite Batterie zählt jetzt nur noch, wenn sie vorhanden ist (BMS-Spannung 47924 oder DSP-Spannung 35262 größer 0); sonst gilt Batterie 1 allein. Bei zwei vorhandenen Batterien bleibt es der Mittelwert, ungewichtet, weil die Kapazitäten nicht lesbar sind. Neuer Prüfstand `.tools/test-goodwe-soc.php`. Die Werte `bat2_soc` und die übrigen Batterie-2-Werte ändern sich nicht.

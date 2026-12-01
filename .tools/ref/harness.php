@@ -160,6 +160,8 @@ class RefHub
         $this->real = $stub;
     }
     public function SetVarFloat(string $i, float $v) { $this->vars[$i] = ['F', $v]; }
+    public $outliers = [];
+    public function NoteOutlier(string $i, float $v, float $l) { $this->outliers[] = [$i, $v, $l]; }
     public function SetVarInt(string $i, int $v) { $this->vars[$i] = ['I', $v]; }
     public function SetVarBool(string $i, bool $v) { $this->vars[$i] = ['B', $v]; }
     public function SetVarStr(string $i, string $v) { $this->vars[$i] = ['S', $v]; }

@@ -364,6 +364,22 @@ class IHUB_GoodweDriver implements IHUB_InverterDriverInterface
     // Sungrow-WiNet-S-Muster oben: EINE wiederverwendete Verbindung fuer den
     // gesamten Lesezyklus verkuerzt das Konfliktfenster von mehreren Sekunden
     // auf einen Bruchteil.
+    /**
+     * Leistung schreiben, aber einen Lesefehler nicht: Ein 32-Bit-Wert, dessen Höherwort aus einer verrutschten Antwort stammt, ergibt eine absurde Leistung
+     * (Fund 24.11.2026, Anlage Privat: bat_total_pwr 8.430.365 W im Archiv, Höherwort 0x0080 statt 0xFFFF). Die Obergrenze kommt vom GERÄT, nicht von
+     * unserer Anlage: das Dreifache der Nennleistung des Wechselrichters (dev_rated_w, DSP 35001, wird im langsamen Zyklus gelesen). Ohne bekannte
+     * Nennleistung gilt keine Grenze. Ein verworfener Wert lässt den alten Stand stehen.
+     */
+    private function setPower($hub, string $ident, float $value): void
+    {
+        $rated = (int)$hub->GetVarInt('dev_rated_w');
+        if ($rated > 0 && abs($value) > 3 * $rated) {
+            $hub->NoteOutlier($ident, $value, 3 * $rated);
+            return;
+        }
+        $hub->SetVarFloat($ident, $value);
+    }
+
     /** Gesamt-SOC: Batterie 1 allein, bei zwei vorhandenen Batterien der Mittelwert (Kapazitäten sind nicht lesbar, daher ungewichtet). */
     public static function totalSoc(float $soc1, float $soc2, bool $bat2Present): int
     {
@@ -503,7 +519,7 @@ class IHUB_GoodweDriver implements IHUB_InverterDriverInterface
             $hub->SetVarFloat('inv_total',    (float)$mb->s32($inv, 34));
         }
         $hub->SetVarInt('grid_mode',  $gridMode);
-        $hub->SetVarFloat('ac_power', (float)$mb->s32($inv, 36));
+        $this->setPower($hub, 'ac_power', (float)$mb->s32($inv, 36));
         $hub->SetVarBool('island', ($gridMode === 17 || $gridMode === 18));
 
         if ($meter !== null) {
@@ -513,7 +529,7 @@ class IHUB_GoodweDriver implements IHUB_InverterDriverInterface
         if ($hub->GetPropBool('GroupBat1')) {
             $hub->SetVarFloat('bat1_volt', $mb->u16($bat1blk, 6)  / 10.0);
             $hub->SetVarFloat('bat1_curr', $mb->s16($bat1blk, 7)  / 10.0);
-            $hub->SetVarFloat('bat1_pwr',  (float)$mb->s32($bat1blk, 8));
+            $this->setPower($hub, 'bat1_pwr',  (float)$mb->s32($bat1blk, 8));
             $hub->SetVarInt('bat1_mode',   $mb->u16($bat1blk, 10));
             $hub->SetVarInt('bat1_soc',  (int)round($soc1));
             if ($bms !== null) {
@@ -552,7 +568,7 @@ class IHUB_GoodweDriver implements IHUB_InverterDriverInterface
         if ($bat2Active) {
             $hub->SetVarFloat('bat2_volt', $mb->u16($bat2blk, 0)  / 10.0);
             $hub->SetVarFloat('bat2_curr', $mb->s16($bat2blk, 1)  / 10.0);
-            $hub->SetVarFloat('bat2_pwr',  (float)$mb->s32($bat2blk, 2));
+            $this->setPower($hub, 'bat2_pwr',  (float)$mb->s32($bat2blk, 2));
             $hub->SetVarInt('bat2_mode',   $mb->u16($bat2blk, 4));
             $hub->SetVarInt('bat2_soc',  (int)round($soc2));
             if ($bms !== null) {
@@ -578,7 +594,7 @@ class IHUB_GoodweDriver implements IHUB_InverterDriverInterface
 
         $b1p = $mb->s32($bat1blk, 8);
         $b2p = ($bat2blk !== null) ? $mb->s32($bat2blk, 2) : 0;
-        $hub->SetVarFloat('bat_total_pwr', (float)($b1p + $b2p));
+        $this->setPower($hub, 'bat_total_pwr', (float)($b1p + $b2p));
 
         if ($bms !== null) {
             $v1      = $mb->u16($bms, 6) / 10.0;

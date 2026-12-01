@@ -49,6 +49,7 @@
       "Please save the checkmark above with \"Apply\" so that new measured values are archived in future as well.": "Bitte das Häkchen oben mit „Übernehmen\" speichern, damit künftig neue Messwerte ebenfalls archiviert werden.",
       "Register for \"%s\" reports \"not in use\" (float32 extreme value) - value is not accepted.": "Register für \"%s\" meldet „nicht belegt“ (Float32-Extremwert) - Wert wird nicht übernommen.",
       "Implausible meter reading for \"%s\" discarded (0 instead of previously %s kWh) - probably a single Modbus outlier.": "Implausibler Zählerstand für \"%s\" verworfen (0 statt zuvor %s kWh) — vermutlich einzelner Modbus-Ausreißer.",
+      "Implausible power for \"%s\" discarded (%s W, more than three times the rated power of the device) - probably a single Modbus outlier.": "Unplausible Leistung für \"%s\" verworfen (%s W, mehr als das Dreifache der Nennleistung des Geräts) — vermutlich einzelner Modbus-Ausreißer.",
       "Implausible value for \"%s\" discarded (%s instead of 0-100 %%) - probably a single Modbus outlier.": "Implausibler Wert für \"%s\" verworfen (%s statt 0-100 %%) — vermutlich einzelner Modbus-Ausreißer.",
       "Immediately to the highest compaction level (1x/minute)": "Sofort auf höchste Verdichtungsstufe (1×/Minute)",
       "After": "Nach",
