@@ -1,6 +1,7 @@
 {
   "translations": {
     "de": {
+      "InverterHubBridge": "NRG-Stack InverterHub Brücke (ModBus-Gateway)",
       "⚠️ Not connected to a ModBus gateway. Select a gateway above via the connection of the instance.": "⚠️ Mit keinem ModBus-Gateway verbunden. Oben über die Verbindung der Instanz ein Gateway wählen.",
       "⚠️ The ModBus gateway is not active (status %d). Check the gateway and the serial interface.": "⚠️ Das ModBus-Gateway ist nicht aktiv (Status %d). Gateway und serielle Schnittstelle prüfen.",
       "✅ Connected. Device ID at the gateway: %d": "✅ Verbunden. Geräte-ID am Gateway: %d",

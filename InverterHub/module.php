@@ -905,6 +905,25 @@ class InverterHub extends IPSModule
                 $mpptVoltageIDs[] = $v;
             }
         }
+        // Treiber ohne eigene mpptN_power (Deye, Growatt, SolaX, Kostal, Hoymiles MS-A2): die Strang-Werte pvN_* sind die MPPT-Eingänge (Fund Dashboard-Sitzung,
+        // 02.12.2026, Forum 144915). Nur wenn GAR KEINE mpptN_power gefunden wurde, damit nie beide Schreibweisen gemischt werden.
+        if ($mpptPowerIDs === []) {
+            for ($i = 1; $i <= 4; $i++) {
+                $p = $find('pv' . $i . '_power') ?: $find('pv' . $i . '_pwr');
+                if ($p <= 0) {
+                    continue;
+                }
+                $mpptPowerIDs[] = $p;
+                $c = $find('pv' . $i . '_curr') ?: $find('pv' . $i . '_current');
+                $v = $find('pv' . $i . '_volt') ?: $find('pv' . $i . '_voltage');
+                if ($c > 0) {
+                    $mpptCurrentIDs[] = $c;
+                }
+                if ($v > 0) {
+                    $mpptVoltageIDs[] = $v;
+                }
+            }
+        }
         // Phasenstroeme am Netzanschlusspunkt (EMS-Wunsch 18.11.2026, EMS 0.107.0 Phasenwaechter nach dem Ausfall bei Paul:
         // L1 57,7 A an einem 50-A-SLS). Gemeint ist der Strom des ZAEHLERS am Netzanschluss, NICHT der AC-Strom des
         // Wechselrichters (grid_l1_curr bei Solis 33076, Kostal, Deye; grid_r/s/t_curr bei Solax; grid_curr bei SMA/SolarEdge).
@@ -2416,6 +2435,15 @@ This KOSTAL HTTP API does not provide a battery temperature, so it is not read i
 
         // Energie in Wh: Statt des kWh-Standardprofils ~Electricity das Wh-Profil. Die Skalierung
         // des Werts (x1000) uebernimmt SetVarFloat.
+        // Neue Variablen bekommen eine Darstellung mit Symcon-Vorlage statt eines eigenen Profils (Verbund-Regel 23.11.2026). Markierung "TEMPLATE:POWER" in der
+        // Treiberdefinition; ohne die Vorlagen-Konstante (ältere Umgebung) bleibt die Variable ohne Profil.
+        $presentation = null;
+        if ($profile === 'TEMPLATE:POWER') {
+            $profile = '';
+            if (defined('VARIABLE_PRESENTATION_VALUE_PRESENTATION') && defined('VARIABLE_TEMPLATE_VALUE_PRESENTATION_POWER')) {
+                $presentation = ['PRESENTATION' => VARIABLE_PRESENTATION_VALUE_PRESENTATION, 'TEMPLATE' => VARIABLE_TEMPLATE_VALUE_PRESENTATION_POWER, 'MIN' => -100000, 'MAX' => 100000];
+            }
+        }
         $isEnergy = ($profile === '~Electricity');
         if ($isEnergy && $this->ReadPropertyBoolean('EnergyUnitWh')) {
             $profile = 'IHB.Wh';
@@ -2435,6 +2463,9 @@ This KOSTAL HTTP API does not provide a battery temperature, so it is not read i
         if ($created) {
             // Store-Punkt 28: Das Profil (Standarddarstellung) kommt beim Anlegen ueber RegisterVariable*,
             // nie ueber IPS_SetVariableCustomProfile. Alle neuen Variablen werden registriert.
+            if ($presentation !== null) {
+                $useProfile = $presentation;
+            }
             switch ($type) {
                 case 'F':
                     $vid = $this->RegisterVariableFloat($ident, $name, $useProfile, $pos);

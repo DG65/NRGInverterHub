@@ -1,6 +1,7 @@
 {
   "translations": {
     "de": {
+      "InverterHubDiscovery": "NRG-Stack InverterHub Suche",
       "FoxESS is now detected as well (unit ID candidates still unconfirmed, feedback welcome).": "FoxESS wird jetzt mit erkannt (Unit-ID-Kandidaten noch unbestätigt, Rückmeldung willkommen).",
       "Victron and Huawei are now detected as well.": "Victron und Huawei werden jetzt mit erkannt.",
       "Free name template for new instances with placeholders ({hersteller}, {ip}, {unitid}, {nr}).": "Freie Namensvorlage für neue Instanzen mit Platzhaltern ({hersteller}, {ip}, {unitid}, {nr}).",

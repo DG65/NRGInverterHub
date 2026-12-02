@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.97.4 (2026-12-02)
+
+- **Deye: „Netzstrom L1 bis L3“ zeigte Watt statt Ampere.** Die Variablen lasen die Register 616 bis 618, laut Deye-Protokoll V104.1/V105.1 die Leistungen je Phase am externen Stromwandler. Die Ströme stehen in 613 bis 615 (0,01 A) und werden jetzt gelesen. Bereits archivierte Werte davor sind keine Ströme.
+- **Deye: neue Variable „Netzleistung (Zähler)“ (`meter_total`) aus Register 625**, im Vertragsvorzeichen + = Einspeisung, als Darstellung mit Symcon-Vorlage „Leistung“ (kein eigenes Profil). Damit meldet `IHUB_GetFunctions` bei Deye `gridPowerID` (Gruppe „Netz“ eingeschaltet). **Das Vorzeichen ist nicht am Gerät belegt** (angenommen: Deye + = Bezug); stimmt es nicht, hilft „Netzleistung umkehren“. `grid_total` (Register 619, externer Wandler) bleibt unverändert, wer es im Dashboard von Hand gewählt und umgekehrt hat, wird nicht doppelt gedreht.
+- **Vertrag: `mpptPowerIDs` (mit Strom und Spannung) greift auf `pvN_*` zurück**, wenn ein Treiber keine `mpptN_power` hat (Deye, Growatt, SolaX, Kostal, Hoymiles MS-A2). Treiber mit `mpptN_power` sind unverändert; es wird nie gemischt. Kein neues Feld, Vertrag bleibt 1.10.
+- **Lesbare Modulnamen in der Typ-Spalte** (Verbund-Regel 24.11.2026): `locale.json` übersetzt die sieben Modulnamen; `module.json` bleibt unverändert.
+- Fund: Dashboard-Sitzung, Forum-Thread 144915 (boni127). Neuer Prüfstand `.tools/test-deye-grid.php`.
+
 ## 0.97.3 (2026-12-01)
 
 - **GoodWe: absurde Leistungswerte aus einem Lesefehler werden verworfen.** Im Archiv von `bat_total_pwr` stand am 24.11.2026 ein Wert von 8.430.365 W (Anlage Privat, Fund aus der EMS-Sitzung); das Höherwort des 32-Bit-Registers war 0x0080 statt 0xFFFF, also ein verrutschter Lesevorgang. Die EMS-Bilanz rechnete daraus 80 kWh Entladung. Jetzt schreibt der Treiber `bat_total_pwr`, `bat1_pwr`, `bat2_pwr` und `ac_power` nicht, wenn der Betrag das Dreifache der Nennleistung des Wechselrichters übersteigt (Register 35001, `dev_rated_w`, vom Gerät, keine feste Anlagengröße); der alte Stand bleibt stehen, eine Debug-Meldung kommt bei jedem Fall, ins Meldungsfenster höchstens einmal je Stunde und Größe. Ohne bekannte Nennleistung (bis zum ersten langsamen Zyklus) gilt keine Grenze. **Grenze:** Ein Lesefehler mit kleinerem Betrag (zum Beispiel 65 kW bei 29,9 kW Nennleistung bleibt knapp unter der Grenze von 89,7 kW) wird so nicht erkannt. Die Ursache des verrutschten Lesens ist nicht geklärt. Andere Hersteller und `pv_total`, `meter_total` sind nicht angefasst.

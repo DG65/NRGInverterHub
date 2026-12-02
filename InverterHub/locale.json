@@ -1,6 +1,7 @@
 {
   "translations": {
     "de": {
+      "InverterHub": "NRG-Stack InverterHub",
       "The device answers the requested register range only with 0xFFFF (\"register not in use\"). It is reachable but delivers no measured values. Please check the manufacturer and the unit ID in the instance settings - usually a different manufacturer is set than the device actually is.": "Das Gerät antwortet auf den abgefragten Registerbereich ausschließlich mit 0xFFFF (\"Register nicht belegt\"). Es ist erreichbar, liefert aber keine Messwerte. Bitte in den Instanzeinstellungen den Hersteller und die Unit-ID prüfen - meist ist ein anderer Hersteller eingestellt, als das Gerät tatsächlich ist.",
       "ℹ️ Instance is disabled (\"Active\" switch).": "ℹ️ Instanz ist deaktiviert (\"Aktiv\"-Schalter).",
       "⚠️ Connection failed: %s": "⚠️ Verbindung fehlgeschlagen: %s",

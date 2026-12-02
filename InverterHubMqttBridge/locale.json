@@ -1,6 +1,7 @@
 {
   "translations": {
     "de": {
+      "InverterHubMqttBridge": "NRG-Stack InverterHub Brücke (MQTT)",
       "⚠️ Not connected to an MQTT server. Select the Symcon MQTT server above via the connection of the instance.": "⚠️ Mit keinem MQTT-Server verbunden. Oben über die Verbindung der Instanz den MQTT-Server von Symcon wählen.",
       "⚠️ The MQTT server is not active (status %d). Check the server and the server socket.": "⚠️ Der MQTT-Server ist nicht aktiv (Status %d). Server und Server-Socket prüfen.",
       "✅ Connected. No InverterHub instance with connection type \"MQTT\" selected yet (enter this bridge there).": "✅ Verbunden. Noch keine InverterHub-Instanz mit Verbindungsweg „MQTT“ ausgewählt (dort diese Brücke eintragen).",

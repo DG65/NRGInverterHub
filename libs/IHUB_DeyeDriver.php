@@ -34,11 +34,14 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
                 ['grid_l1_volt', 'Grid L1 voltage', 'F', 'DYE.Volt',   false, 'grid', 'RO 598'],
                 ['grid_l2_volt', 'Grid L2 voltage', 'F', 'DYE.Volt',   false, 'grid', 'RO 599'],
                 ['grid_l3_volt', 'Grid L3 voltage', 'F', 'DYE.Volt',   false, 'grid', 'RO 600'],
-                ['grid_l1_curr', 'Grid L1 current',    'F', 'DYE.Ampere', false, 'grid', 'RO 616'],
-                ['grid_l2_curr', 'Grid L2 current',    'F', 'DYE.Ampere', false, 'grid', 'RO 617'],
-                ['grid_l3_curr', 'Grid L3 current',    'F', 'DYE.Ampere', false, 'grid', 'RO 618'],
+                ['grid_l1_curr', 'Grid L1 current',    'F', 'DYE.Ampere', false, 'grid', 'RO 613'],
+                ['grid_l2_curr', 'Grid L2 current',    'F', 'DYE.Ampere', false, 'grid', 'RO 614'],
+                ['grid_l3_curr', 'Grid L3 current',    'F', 'DYE.Ampere', false, 'grid', 'RO 615'],
                 ['grid_total',   'Grid import total',  'F', 'DYE.Watt',   true,  'grid', 'RO 619'],
                 ['grid_freq',    'Grid frequency',      'F', 'DYE.Hertz',  false, 'grid', 'RO 638'],
+                // Netzanschlusspunkt im Vertragsvorzeichen (+ = Einspeisung), seit 0.97.4. Register 625 = netzseitige Gesamtleistung (folgt der Einstellung
+                // interner/externer Wandler, Doku V104.1/V105.1). Das Vorzeichen am Gerät (+ = Bezug angenommen) ist NICHT belegt; "Zähler invertieren" gilt.
+                ['meter_total',  'Grid power (meter)',  'F', 'TEMPLATE:POWER', true,  'grid', 'RO 625'],
             ]],
             'GroupBat' => ['caption' => 'Battery (voltage, current, SOC, temperature)', 'vars' => [
                 ['bat_volt', 'Bat. voltage',   'F', 'DYE.Volt',     false, 'bat', 'RO 587'],
@@ -98,7 +101,8 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
         $pv     = $mb->readHolding(672, 8);   // 672-679: PV1/2 power,volt,curr interleaved
         $bat    = $mb->readHolding(586, 6);   // 586-591: temp,volt,soc,-,power,current
         $grid   = $mb->readHolding(598, 3);   // 598-600: L1-L3 Spannung
-        $gcurr  = $mb->readHolding(616, 4);   // 616-619: L1-L3 Strom + Gesamt
+        $gcurr  = $mb->readHolding(613, 7);   // 613-615: L1-L3 Strom (externer Wandler, 0,01 A), 616-618: Leistung je Phase, 619: Gesamtleistung
+        $gside  = $mb->readHolding(625, 1);   // 625: netzseitige Gesamtleistung (interner/externer Wandler nach Einstellung)
         $freq   = $mb->readHolding(638, 1);
         $load   = $mb->readHolding(650, 4);   // 650-653
 
@@ -134,10 +138,13 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
                 $hub->SetVarFloat('grid_l3_volt', $mb->u16($grid, 2) / 10.0);
             }
             if ($gcurr !== null) {
-                $hub->SetVarFloat('grid_l1_curr', (float)$mb->s16($gcurr, 0));
-                $hub->SetVarFloat('grid_l2_curr', (float)$mb->s16($gcurr, 1));
-                $hub->SetVarFloat('grid_l3_curr', (float)$mb->s16($gcurr, 2));
-                $hub->SetVarFloat('grid_total',   (float)$mb->s16($gcurr, 3));
+                $hub->SetVarFloat('grid_l1_curr', $mb->s16($gcurr, 0) / 100.0);
+                $hub->SetVarFloat('grid_l2_curr', $mb->s16($gcurr, 1) / 100.0);
+                $hub->SetVarFloat('grid_l3_curr', $mb->s16($gcurr, 2) / 100.0);
+                $hub->SetVarFloat('grid_total',   (float)$mb->s16($gcurr, 6));
+            }
+            if ($gside !== null) {
+                $hub->SetVarFloat('meter_total', -(float)$mb->s16($gside, 0));   // Gerät + = Bezug (angenommen) -> + = Einspeisung
             }
             if ($freq !== null) {
                 $hub->SetVarFloat('grid_freq', $mb->u16($freq, 0) / 100.0);
