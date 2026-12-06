@@ -123,7 +123,7 @@ foreach ($replies as $name => $reply) {
     foreach (['OLD_IHUB_ModbusGatewayClient', 'IHUB_ModbusGatewayClient'] as $cls) {
         $m = $mkModule(); $m->reply = $reply; $logs = [];
         $g = new $cls($m, 502, 5, function ($t) use (&$logs) { $logs[] = $t; });
-        $o = [$g->readHolding(100, 3), $g->readInput(200, 2), $g->writeSingle(300, 0xFFFF), $g->writeMultiple(301, [0xFFFF, 0x8001]), $g->readHolding(1, 1), $g->requests, $g->responses, $m->calls, $logs, $g->unitId];
+        $o = [$g->readHolding(100, 3), $g->readInput(200, 2), $g->writeSingle(300, 0xFFFF), $g->writeMultiple(301, [0xFFFF, 0x8001]), $g->readHolding(1, 1), $g->requests, $g->responses, $m->calls, count($logs), $g->unitId];
         $res[] = json_encode($o);
     }
     check("Gateway Antwort '$name': Rückgaben, Aufrufe der Weiterleitung, Zähler, Hinweis, unitId gleich", $res[0] === $res[1], $res[0] . ' <> ' . $res[1]);

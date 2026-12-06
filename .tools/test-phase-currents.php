@@ -16,6 +16,7 @@ class GfHub extends InverterHub
     public $maker = 'solis';
     public function __construct() { $this->InstanceID = 1; }
     public function ReadPropertyString($n) { return $n === 'Manufacturer' ? $this->maker : 'ems'; }
+    public function ReadAttributeString($n) { return ''; }
     public function ReadPropertyBoolean($n) { return false; }
     public function ReadPropertyInteger($n) { return 0; }
 }
@@ -30,7 +31,7 @@ function idOf(string $ident): int { return $GLOBALS['TREE'][$ident][0]; }
 
 echo "GetFunctions: phaseCurrentIDs\n";
 $r = fn_ids('solis', ['mt_l1_curr', 'mt_l2_curr', 'mt_l3_curr', 'grid_l1_curr', 'grid_l2_curr', 'grid_l3_curr']);
-ref_ok($r['contractVersion'] === '1.10', 'Vertragsversion 1.10');
+ref_ok($r['contractVersion'] === '1.11', 'Vertragsversion 1.11');
 ref_ok($r['phaseCurrentIDs'] === [idOf('mt_l1_curr'), idOf('mt_l2_curr'), idOf('mt_l3_curr')], 'Solis: Zaehlerstroeme mt_l1..3_curr, nicht die AC-Stroeme grid_l1..3_curr des Wechselrichters');
 $r = fn_ids('solis', ['grid_l1_curr', 'grid_l2_curr', 'grid_l3_curr']);
 ref_ok($r['phaseCurrentIDs'] === [], 'Solis ohne Zaehlergruppe: leer (AC-Stroeme des Wechselrichters zaehlen nicht)');

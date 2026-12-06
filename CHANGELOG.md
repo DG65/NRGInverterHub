@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.98.0 (2026-12-06)
+
+- **Neue Steuerhoheit „Extern, EMS als Rückfall“** (Auftrag EMS, 06.12.2026, Anlass: Tibber steuert den Hausakku dauerhaft und schreibt 4 Sekunden nach jeder Änderung zurück). Sie verhält sich im Normalfall wie „Extern“: jeder Schreibzugriff wird abgelehnt. Das Energiemanagement kann mit `IHUB_RequestFallback($id, $grund, $bis)` ausdrücklich eine Übernahme anfordern; bis zur genannten Unixzeit sind Schreibzugriffe erlaubt, danach gilt automatisch wieder „Extern“. Abgelehnt wird die Anforderung bei fremder Steuerhoheit, ohne Steuerpunkte, ohne Grund, mit Endzeit in der Vergangenheit oder weiter in der Zukunft als die neue Einstellung „Rückfall-Übernahme: längste Dauer (Stunden)“ (Vorgabe 12) erlaubt. `IHUB_ReleaseFallback($id)` beendet früher. Die Steuerhoheit bleibt Eigentum des Nutzers, die Übernahme ist ein Laufzeitzustand (kein `IPS_SetProperty`); ein voller Modul-Reload beendet sie.
+- **Sichtbar und nachvollziehbar:** Jede Übernahme steht im Meldungsprotokoll, im Formular (laufende und die letzten fünf) und in den neuen Variablen `fb_active`, `fb_since`, `fb_until`, `fb_reason`. **Wer die Funktion aufruft, ist in Symcon nicht erkennbar**: der Schutz besteht aus der gewählten Steuerhoheit, der begrenzten Dauer und dem Protokoll mit Grund, nicht aus einer technischen Prüfung des Aufrufers.
+- **Abgelehnte Befehle erkennbar:** `IPS_RequestAction` meldet bei einem wegen der Steuerhoheit abgelehnten Befehl weiter `true` (`RequestAction` hat keinen Rückgabewert). Neu: `IHUB_CanWrite($id)` fragt vorab, und `ctl_write_denied_count`/`ctl_write_denied_time` zählen abgelehnte Befehle.
+- **Vertrag `IHUB_GetFunctions` 1.10 → 1.11 (additiv):** `controlAuthority` meldet die wirksame Steuerhoheit (bei „Extern, EMS als Rückfall“ `external`, während einer aktiven Übernahme `ems`), damit bestehende Konsumenten nichts Neues kennen müssen. Neu: `controlAuthorityConfigured` (eingestellter Wert) und `fallback` (`supported`, `active`, `since`, `until`, `reason`, `maxHours`).
+- **Umbenennung:** Der Verbindungsweg „Symbox-Gateway (eingebauter RS485-Port, Beta)“ heißt jetzt „ModBus Gateway (Symcon)“, weil er über jedes native ModBus Gateway von Symcon läuft, nicht nur über den Port der Symbox. Gespeicherter Wert und Verhalten bleiben unverändert; der Schreibweg über das Gateway ist weiter nicht an Geräten bestätigt (Hinweis im Formular).
+- Neue Prüfstände `.tools/test-fallback.php` und `.tools/mutate-fallback.php` (38 Mutationen, alle erkannt). Fund und Auftrag: EMS-Sitzung; Umbenennung: Forum-Thread 144915 (boni127).
+
 ## 0.97.4 (2026-12-02)
 
 - **Deye: „Netzstrom L1 bis L3“ zeigte Watt statt Ampere.** Die Variablen lasen die Register 616 bis 618, laut Deye-Protokoll V104.1/V105.1 die Leistungen je Phase am externen Stromwandler. Die Ströme stehen in 613 bis 615 (0,01 A) und werden jetzt gelesen. Bereits archivierte Werte davor sind keine Ströme.

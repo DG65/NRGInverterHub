@@ -827,6 +827,7 @@ class RcHub extends InverterHub
     public $maker = 'solis';
     public function __construct() { $this->InstanceID = 1; }
     public function ReadPropertyString($n) { return $n === 'Manufacturer' ? $this->maker : 'ems'; }
+    public function ReadAttributeString($n) { return ''; }
     public function ReadPropertyBoolean($n) { return false; }
     public function ReadPropertyInteger($n) { return 0; }
 }
@@ -837,7 +838,7 @@ foreach (['solis' => $solis, 'foxess_smart' => $fox, 'deye' => $deye, 'solax' =>
     $h = new RcHub(); $h->maker = $maker; $f = $h->GetFunctions();
     $rc = $f['remoteControl'];
     ref_ok($f['contractType'] === 'inverter' && $rc['failsafeSec'] === 90 && $f['failsafeSec'] === 90 && $f['failsafeMode'] === 'deadman' && $rc['failsafeMode'] === 'deadman', "$maker: contractType inverter, failsafeSec 90 (Eintrag und remoteControl) und failsafeMode deadman");
-    ref_ok($f['contractVersion'] === '1.10' && $rc['modeID'] === $GLOBALS['TREE']['ctl_rc_mode'][0] && $rc['powerID'] === $GLOBALS['TREE']['ctl_rc_w'][0] && $rc['availableID'] === $GLOBALS['TREE']['rc_available'][0] && $rc['testedID'] === $GLOBALS['TREE']['rc_tested'][0] && $rc['vendorID'] === $GLOBALS['TREE']['rc_vendor'][0] && $rc['modesID'] === $GLOBALS['TREE']['rc_modes'][0] && $rc['failsafeSecID'] === $GLOBALS['TREE']['ctl_rc_failsafe_sec'][0] && $f['controllable'] === true, "$maker: remoteControl mit allen IDs, Vertrag 1.10, controllable");
+    ref_ok($f['contractVersion'] === '1.11' && $rc['modeID'] === $GLOBALS['TREE']['ctl_rc_mode'][0] && $rc['powerID'] === $GLOBALS['TREE']['ctl_rc_w'][0] && $rc['availableID'] === $GLOBALS['TREE']['rc_available'][0] && $rc['testedID'] === $GLOBALS['TREE']['rc_tested'][0] && $rc['vendorID'] === $GLOBALS['TREE']['rc_vendor'][0] && $rc['modesID'] === $GLOBALS['TREE']['rc_modes'][0] && $rc['failsafeSecID'] === $GLOBALS['TREE']['ctl_rc_failsafe_sec'][0] && $f['controllable'] === true, "$maker: remoteControl mit allen IDs, Vertrag 1.11, controllable");
 }
 $GLOBALS['TREE'] = ['pv_total' => [101]]; $h = new RcHub(); $f = $h->GetFunctions();
 ref_ok($f['remoteControl'] === [], 'Treiber ohne Fernsteuerung: leeres Feld');

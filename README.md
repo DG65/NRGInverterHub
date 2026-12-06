@@ -3,7 +3,7 @@
 [English version: README.en.md](README.en.md)
 
 ![Symcon](https://img.shields.io/badge/Symcon-PHP--Modul-blue)
-![Modul Version](https://img.shields.io/badge/Version-0.97.4-informational)
+![Modul Version](https://img.shields.io/badge/Version-0.98.0-informational)
 ![Symcon Version](https://img.shields.io/badge/Symcon-%E2%89%A5%209.0-orange)
 ![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-lightgrey)
 [![PayPal](https://img.shields.io/badge/PayPal-Spenden-blue?logo=paypal)](https://paypal.me/DietmarGureth)
@@ -83,6 +83,18 @@ Wh/kWh/MWh. Bestehende Instanzen bleiben ohne Umschalten bei kWh (kein Sprung in
 (Meter) und Batterie-Leistung per Schalter invertieren. Der angezeigte Datenpunkt folgt dann
 der gewählten Konvention.
 
+**Steuerhoheit „Extern, EMS als Rückfall“:** Bei Instanzen mit Steuerpunkten legt der Nutzer fest, wer schreiben darf
+(„EMS“, „Extern“, „Keine“ oder „Extern, EMS als Rückfall“). Bei „Extern, EMS als Rückfall“ gilt wie bei „Extern“: jeder
+Schreibzugriff wird abgelehnt. Nur wenn das Energiemanagement ausdrücklich eine Übernahme anfordert
+(`IHUB_RequestFallback($id, $grund, $bis)`, `$bis` als Unixzeit, höchstens so viele Stunden in der Zukunft, wie in der
+Instanz eingestellt sind, Vorgabe 12), darf es bis zu dieser Zeit schreiben; danach gilt wieder „Extern“. Mit
+`IHUB_ReleaseFallback($id)` wird früher beendet, `IHUB_CanWrite($id)` fragt vorab, ob ein Befehl durchkäme
+(`IPS_RequestAction` meldet auch bei einem abgelehnten Befehl `true`). Jede Übernahme steht im Meldungsprotokoll, im
+Formular (letzte fünf) und in den Variablen `fb_active`, `fb_since`, `fb_until`, `fb_reason`; abgelehnte Befehle zählen
+`ctl_write_denied_count` und `ctl_write_denied_time`. Die Steuerhoheit selbst wird dabei nie verändert. Wer die Funktion
+aufruft, ist in Symcon nicht erkennbar: Schutz sind die vom Nutzer gewählte Steuerhoheit, die begrenzte Dauer und das
+sichtbare Protokoll mit Grund.
+
 ### InverterHubDiscovery
 
 Ein **Configurator**-Modul, das einen IP-Bereich im lokalen Netz nach Wechselrichtern auf
@@ -130,14 +142,14 @@ Symcon-Maschine senden (Zugang und Port am Gerät einstellen).
 - **Warum eine eigene Instanz:** Wie bei der Gateway-Brücke trägt nur die Brücke die MQTT-Schnittstellen, das Hauptmodul bleibt
   ohne Pflicht-Elterninstanz.
 
-### InverterHubBridge (Symbox-Gateway, eingebauter RS485-Port)
+### InverterHubBridge (ModBus Gateway von Symcon)
 
 Kleines Zusatzmodul („NRG-Stack InverterHub Brücke (ModBus-Gateway)“), das eine InverterHub-
 Instanz mit einem **nativen ModBus-Gateway** von Symcon verbindet, etwa dem eingebauten RS485-Port
 der Symbox. Externe RTU-zu-TCP-Gateways (z. B. Waveshare/USR) brauchen sie nicht, sie laufen weiter
 über „Direkt“ mit IP-Adresse und Port.
 
-Einrichtung in der InverterHub-Instanz: Verbindungsweg **„Symbox-Gateway“** wählen, das
+Einrichtung in der InverterHub-Instanz: Verbindungsweg **„ModBus Gateway (Symcon)“** wählen, das
 ModBus-Gateway auswählen, **„Brücke anlegen und verbinden“** klicken (legt die Brücke an,
 verbindet sie mit dem Gateway und trägt sie ein), danach **Übernehmen**. Eine vorhandene Brücke am
 selben Gateway wird wiederverwendet.

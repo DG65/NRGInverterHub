@@ -47,6 +47,7 @@ require_once __DIR__ . '/../libs/IHUB_HoymilesMsa2Driver.php';
 require_once __DIR__ . '/../libs/IHUB_RctClient.php';
 require_once __DIR__ . '/../libs/IHUB_RctPowerDriver.php';
 require_once __DIR__ . '/../libs/IHUB_WriteDiag.php';
+require_once __DIR__ . '/../libs/IHUB_Fallback.php';
 require_once __DIR__ . '/../libs/IHUB_Text.php';
 
 class InverterHub extends IPSModule
@@ -110,7 +111,7 @@ class InverterHub extends IPSModule
         'New manufacturer: RCT Power Storage DC (own protocol on port 8899, read only, preview). Values and signs of grid and battery have been confirmed against the RCT app on an RCT Power Storage DC 10.0 (firmware 2.3.5689).',
         'All variables now sit directly under the instance, the subfolders (PV, battery, grid …) are gone (Symcon store requirement). Existing variables are moved up automatically when you apply; their IDs, archive data and links are kept.',
         'New manufacturer: Hoymiles MS-A2 (storage, via MQTT instead of Modbus, preview without device test). Connection type "MQTT" with the new "NRG-Stack InverterHub Bridge (MQTT)" on the Symcon MQTT server; enter the device ID.',
-        'Symbox gateway (built-in RS485 port): now runs via the new "NRG-Stack InverterHub Bridge (ModBus gateway)". Under connection type "Symbox gateway" select the ModBus gateway, click "Create bridge and connect", then apply. If you had set up the gateway route directly on the instance with earlier beta versions: instance and history are kept, just select the gateway, click the button and apply. Direct connections are not affected, the note "requires a parent instance" disappears.',
+        'ModBus gateway (Symcon, e.g. the built-in RS485 port of the Symbox): now runs via the new "NRG-Stack InverterHub Bridge (ModBus gateway)". Under connection type "ModBus gateway (Symcon)" select the ModBus gateway, click "Create bridge and connect", then apply. If you had set up the gateway route directly on the instance with earlier beta versions: instance and history are kept, just select the gateway, click the button and apply. Direct connections are not affected, the note "requires a parent instance" disappears.',
         'New inverter: FoxESS H1/H3 (read-only preview, beta).',
         'FoxESS H3 Smart / H3 Pro / KH: own driver for the newer register layout (holding 39xxx, as in Home Assistant) — read-only preview, please give feedback in the forum.',
         'SMA: several corrections to scaling, battery/PV detection and register access — values are now much more accurate.',
@@ -154,6 +155,12 @@ class InverterHub extends IPSModule
         // Nur relevant, wenn der Treiber ueberhaupt Steuerregister hat
         // (GroupControl); bei reinen Lesetreibern wirkungslos, aber schadet nicht.
         $this->RegisterPropertyString('ControlAuthority', 'ems');
+        // 'external_fallback' (06.12.2026, Auftrag EMS): wie 'external', aber das EMS darf ueber IHUB_RequestFallback() eine
+        // zeitlich begrenzte Uebernahme anfordern. Die Steuerhoheit bleibt Eigentum des Nutzers, die Uebernahme ist nur ein
+        // Laufzeitzustand (Attribut FallbackState). FallbackMaxHours begrenzt, wie weit das Ende in der Zukunft liegen darf.
+        $this->RegisterPropertyInteger('FallbackMaxHours', IHUB_Fallback::DEFAULT_MAX_HOURS);
+        $this->RegisterAttributeString('FallbackState', '');
+        $this->RegisterAttributeString('FallbackLog', '');
         // Architektur-Entscheidung (Dietmar, 29.08.2026): InverterHub ist REINE
         // Kommunikationsschicht. Jede Steuerungs-POLITIK - Heartbeat/Reassert
         // gegen den GoodWe-255-Totmann, automatischer Fallback auf enable=false,
@@ -545,6 +552,7 @@ class InverterHub extends IPSModule
         if (!$this->ReadPropertyBoolean('Active')) {
             return IHUB_Text::t('ℹ️ Instance is disabled ("Active" switch).');
         }
+        $this->FallbackTick();
         $held = $this->LockEnter(self::LOCK_WAIT_READ_MS);
         if (!$held && function_exists('IPS_SemaphoreEnter') && !$this->LockIsStale()) {
             $this->SendDebug('Lock', 'Read cycle skipped, a command is being written', 0);
@@ -755,7 +763,9 @@ class InverterHub extends IPSModule
         // der Tiefe: Das EMS soll controlAuthority selbst pruefen, aber ein
         // Bug dort darf hier trotzdem nicht zu einer ungewollten Schreibaktion
         // fuehren.
-        if ($this->ReadPropertyString('ControlAuthority') !== 'ems') {
+        $this->FallbackTick();
+        if (!$this->WriteAllowed()) {
+            $this->NoteWriteDenied();
             $this->LogMessage(
                 IHUB_Text::t('Write access to "%s" denied: this instance is marked as "%s" (control authority is not with the EMS). If the EMS is to control here, set "Control authority" to "EMS" in the instance settings.', $Ident, $this->ReadPropertyString('ControlAuthority')),
                 KL_WARNING
@@ -782,6 +792,152 @@ class InverterHub extends IPSModule
             }
         }
         $this->RecordWriteResult($Ident, $this->writeFailure);
+    }
+
+    // ---- Steuerhoheit "Extern, EMS als Rueckfall" (Auftrag EMS, 06.12.2026) ----
+    // Regeln stehen in libs/IHUB_Fallback.php. Die Uebernahme ist ein Laufzeitzustand im Attribut FallbackState (ueberlebt einen
+    // IPS-Neustart, faellt bei vollem Modul-Reload auf 'extern' zurueck = sichere Richtung); die Steuerhoheit selbst wird nie veraendert.
+
+    private function HasControlPoints(): bool
+    {
+        $groups = $this->GetDriver()->getOptionalGroups();
+        return array_key_exists('GroupControl', $groups) || array_key_exists('GroupRemote', $groups);
+    }
+
+    private function FallbackState(): array
+    {
+        return IHUB_Fallback::parse($this->ReadAttributeString('FallbackState'));
+    }
+
+    private function WriteAllowed(): bool
+    {
+        return IHUB_Fallback::writeAllowed($this->ReadPropertyString('ControlAuthority'), $this->FallbackState(), time());
+    }
+
+    private function EffectiveAuthority(): string
+    {
+        $a = $this->ReadPropertyString('ControlAuthority');
+        if ($a !== IHUB_Fallback::AUTHORITY) {
+            return $a;
+        }
+        return $this->WriteAllowed() ? 'ems' : 'external';
+    }
+
+    // Vorabpruefung fuer Aufrufer: IPS_RequestAction() liefert auch bei abgelehntem Befehl true (RequestAction hat keinen Rueckgabewert).
+    public function CanWrite(): bool
+    {
+        if (!$this->ReadPropertyBoolean('Active')) {
+            return false;
+        }
+        $this->FallbackTick();
+        return $this->WriteAllowed();
+    }
+
+    private function FallbackInfo(bool $hasControl): array
+    {
+        $configured = $this->ReadPropertyString('ControlAuthority') === IHUB_Fallback::AUTHORITY && $hasControl;
+        $st = $this->FallbackState();
+        $active = $configured && IHUB_Fallback::isActive($st, IHUB_Fallback::AUTHORITY, time());
+        return [
+            'supported' => $configured,
+            'active'    => $active,
+            'since'     => $active ? $st['since'] : 0,
+            'until'     => $active ? $st['until'] : 0,
+            'reason'    => $active ? $st['reason'] : '',
+            'maxHours'  => max(1, (int)$this->ReadPropertyInteger('FallbackMaxHours')),
+        ];
+    }
+
+    private function NoteWriteDenied(): void
+    {
+        $this->SetVarInt('ctl_write_denied_count', $this->GetVarInt('ctl_write_denied_count') + 1);
+        $this->SetVarInt('ctl_write_denied_time', time());
+    }
+
+    // Beendet eine abgelaufene Uebernahme (oder eine, deren Steuerhoheit der Nutzer inzwischen geaendert hat).
+    private function FallbackTick(): void
+    {
+        $st = $this->FallbackState();
+        if ($st === []) {
+            $vid = $this->FindVarByIdent('fb_active');
+            if ($vid && GetValueBoolean($vid)) {
+                SetValueBoolean($vid, false);
+            }
+            return;
+        }
+        if (IHUB_Fallback::isActive($st, $this->ReadPropertyString('ControlAuthority'), time())) {
+            return;
+        }
+        $this->EndFallback($this->ReadPropertyString('ControlAuthority') === IHUB_Fallback::AUTHORITY ? 'expired' : 'authority changed');
+    }
+
+    private function EndFallback(string $why): void
+    {
+        $st = $this->FallbackState();
+        if ($st === []) {
+            return;
+        }
+        $entry = ['since' => $st['since'], 'until' => $st['until'], 'reason' => $st['reason'], 'ended' => time(), 'why' => $why];
+        $this->WriteAttributeString('FallbackLog', IHUB_Fallback::appendLog($this->ReadAttributeString('FallbackLog'), $entry));
+        $this->WriteAttributeString('FallbackState', '');
+        $this->SetVarBool('fb_active', false);
+        $this->LogMessage(IHUB_Text::t('Fallback takeover ended (%s). Reason was: %s', IHUB_Text::t($why), $st['reason']), KL_NOTIFY);
+    }
+
+    // Fordert eine zeitlich begrenzte Uebernahme der Schreibzugriffe an (nur bei Steuerhoheit "Extern, EMS als Rueckfall").
+    // Aufruf ueber IHUB_RequestFallback($id, $grund, $bis); $bis ist Unixzeit. Der Aufrufer ist in Symcon nicht erkennbar.
+    public function RequestFallback(string $reason, int $until): array
+    {
+        $now = time();
+        $reason = IHUB_Fallback::cleanReason($reason);
+        if (!$this->ReadPropertyBoolean('Active')) {
+            $ok = false;
+            $msg = IHUB_Text::t('The instance is disabled.');
+        } else {
+            [$ok, $msg] = IHUB_Fallback::validate($this->ReadPropertyString('ControlAuthority'), $this->HasControlPoints(), $reason, $until, $now, (int)$this->ReadPropertyInteger('FallbackMaxHours'));
+        }
+        if (!$ok) {
+            $this->LogMessage(IHUB_Text::t('Fallback takeover refused: %s', IHUB_Text::t($msg)), KL_WARNING);
+            return ['ok' => false, 'message' => IHUB_Text::t($msg), 'until' => 0];
+        }
+        $this->FallbackTick();
+        $prev = $this->FallbackState();
+        $since = ($prev !== [] && IHUB_Fallback::isActive($prev, IHUB_Fallback::AUTHORITY, $now)) ? $prev['since'] : $now;
+        $this->WriteAttributeString('FallbackState', (string)json_encode(['since' => $since, 'until' => $until, 'reason' => $reason]));
+        $this->SetVarBool('fb_active', true);
+        $this->SetVarInt('fb_since', $since);
+        $this->SetVarInt('fb_until', $until);
+        $this->SetVarStr('fb_reason', $reason);
+        $this->LogMessage(IHUB_Text::t('Fallback takeover granted until %s. Reason: %s', date('d.m.Y H:i', $until), $reason), KL_NOTIFY);
+        return ['ok' => true, 'message' => '', 'until' => $until];
+    }
+
+    // Beendet die Uebernahme vorzeitig (z. B. wenn das EMS fertig ist). true, wenn eine aktiv war.
+    public function ReleaseFallback(): bool
+    {
+        $this->FallbackTick();
+        if ($this->FallbackState() === []) {
+            return false;
+        }
+        $this->EndFallback('released');
+        return true;
+    }
+
+    private function FallbackStatusText(): string
+    {
+        $st = $this->FallbackState();
+        $now = time();
+        $lines = [];
+        if ($st !== [] && IHUB_Fallback::isActive($st, IHUB_Fallback::AUTHORITY, $now)) {
+            $lines[] = IHUB_Text::t('⚠️ Takeover active since %s until %s. Reason: %s', date('d.m.Y H:i', $st['since']), date('d.m.Y H:i', $st['until']), $st['reason']);
+        } else {
+            $lines[] = IHUB_Text::t('No takeover active.');
+        }
+        $log = array_reverse(IHUB_Fallback::readLog($this->ReadAttributeString('FallbackLog')));
+        foreach (array_slice($log, 0, 5) as $e) {
+            $lines[] = IHUB_Text::t('• %s to %s (%s): %s', date('d.m.Y H:i', (int)($e['since'] ?? 0)), date('d.m.Y H:i', (int)($e['ended'] ?? 0)), IHUB_Text::t((string)($e['why'] ?? '')), (string)($e['reason'] ?? ''));
+        }
+        return implode("\n", $lines);
     }
 
     // Verfolgung endgueltig nicht angekommener Befehle (15.11.2026): Meldet ein Treiber waehrend eines
@@ -1009,7 +1165,7 @@ class InverterHub extends IPSModule
             // leer ohne Zaehlerphasen).
             // 1.5 -> 1.6: batteryChargeEnergyID/batteryDischargeEnergyID (EMS-Wunsch 17.11.2026,
             // belastbare Batterie-Gesamtzaehler kWh, bisher nur GoodWe: bms_e_*_total; sonst 0).
-            'contractVersion'  => '1.10',
+            'contractVersion'  => '1.11',
             'contractType'     => 'inverter',
             'failsafeSec'      => $failsafeSec,
             'failsafeMode'     => 'deadman',   // Konsument erneuert den Befehl innerhalb failsafeSec/2; ohne failsafeSec > 0 keine Freigabe
@@ -1030,7 +1186,11 @@ class InverterHub extends IPSModule
             'controllable'     => $hasControl,
             // Wer darf tatsaechlich schreiben (Nutzereinstellung, s. o.).
             // Fuer einen Konsumenten ohne 'controllable' ist dieser Wert irrelevant.
-            'controlAuthority' => $this->ReadPropertyString('ControlAuthority'),
+            // Wirksame Steuerhoheit: bei 'external_fallback' gilt 'ems' nur waehrend einer aktiven Uebernahme, sonst 'external'
+            // (1.10 -> 1.11, additiv: alte Konsumenten kennen den Wert 'external_fallback' nicht und sehen nur ems/external/none).
+            'controlAuthority' => $this->EffectiveAuthority(),
+            'controlAuthorityConfigured' => $this->ReadPropertyString('ControlAuthority'),
+            'fallback'         => $this->FallbackInfo($hasControl),
             'pvPowerID'        => $find('pv_total'),
             'acPowerID'        => $find('ac_power'),
             'batPowerID'       => $find('bat_power') ?: $find('bat_total_pwr'),
@@ -1085,6 +1245,7 @@ class InverterHub extends IPSModule
                                 ['label' => 'EMS (normal case — the EMS may write here)', 'value' => 'ems'],
                                 ['label' => 'External (another actor writes, e.g. Sunny Home Manager) — the EMS must NOT write', 'value' => 'external'],
                                 ['label' => 'None (nobody is to control here)', 'value' => 'none'],
+                                ['label' => 'External, EMS as fallback — like "External"; the EMS may take over for a limited time on request', 'value' => 'external_fallback'],
                             ],
                         ],
                         [
@@ -1097,12 +1258,27 @@ class InverterHub extends IPSModule
                                     ['type' => 'Label', 'caption' => '"EMS": normal case, the EMS owns the write channel to this instance (own optimization, §14a, direct marketing) and may write here.'],
                                     ['type' => 'Label', 'caption' => '"External": another actor owns the write channel completely outside the EMS (e.g. Sunny Home Manager). InverterHub then implements NO EMS setpoint, regardless of whether the EMS notices the intervention.'],
                                     ['type' => 'Label', 'caption' => '"None": nobody is to control here, RequestAction refuses every write access.'],
+                                    ['type' => 'Label', 'caption' => '"External, EMS as fallback": behaves like "External" (every write access is refused). Only when the EMS explicitly requests a takeover (IHUB_RequestFallback) with a reason and an end time may it write here, until that time. Afterwards "External" applies again. Every takeover is logged and shown below. The control authority itself is never changed by it.'],
                                     ['type' => 'Label', 'caption' => 'Set wrongly, this leads either to two controllers acting on the same battery at the same time, or to the EMS not being able to write at all, without this being noticed immediately.'],
                                 ],
                             ],
                         ],
                     ],
                 ];
+                if ($this->ReadPropertyString('ControlAuthority') === IHUB_Fallback::AUTHORITY) {
+                    $groupItems[] = [
+                        'type'    => 'NumberSpinner',
+                        'name'    => 'FallbackMaxHours',
+                        'caption' => 'Fallback takeover: longest duration (hours)',
+                        'minimum' => 1,
+                        'maximum' => 48,
+                    ];
+                    $groupItems[] = [
+                        'type'    => 'Label',
+                        'name'    => 'FallbackStatus',
+                        'caption' => $this->FallbackStatusText(),
+                    ];
+                }
                 // Live bestaetigt (26.07.2026): Register ctl_ems_mode/ctl_ems_power
                 // fallen ohne periodische Neubestaetigung auf einen ungueltigen
                 // Wert zurueck (GoodWes interner SMART-Automatikmodus uebernimmt
@@ -1324,7 +1500,7 @@ class InverterHub extends IPSModule
                         ['type' => 'Label', 'caption' => '• SolaX: the inverter itself only speaks Modbus RTU. Modbus TCP only works via an additional SolaX monitoring module (Pocket WiFi/LAN) as a gateway — enter its IP address, not that of the inverter.'],
                         ['type' => 'Label', 'caption' => 'ℹ️ Sign convention (module-wide): battery + = discharging / − = charging; grid meter + = feed-in / − = import. If a direction is wrong on your own system, the respective invert switch below helps — the InverterHubTile tile stays correct automatically.'],
                         ['type' => 'Label', 'caption' => '🔄 If a migration to another hub module is planned: leave communication (Modbus/EMS control) disabled for now until the migration is complete — see MigrationsHub for details.'],
-                        ['type' => 'Label', 'caption' => '🔌 Symbox gateway (built-in RS485 port): select connection type "Symbox gateway", select the native ModBus gateway, click "Create bridge and connect", apply. The bridge is a small add-on module of this library; one bridge serves exactly one device, whose address (unit ID) is set at the gateway as "Device ID". If the instance shows status 201, the connection test names the reason (no bridge, no gateway at the bridge, gateway inactive, no answer). External RTU-to-TCP gateways (e.g. Waveshare/USR) continue to work via "Direct".', 'visible' => $this->ReadPropertyString('ConnectionType') === 'gateway'],
+                        ['type' => 'Label', 'caption' => '🔌 ModBus gateway (Symcon, e.g. the built-in RS485 port of the Symbox): select connection type "ModBus gateway (Symcon)", select the native ModBus gateway, click "Create bridge and connect", apply. The bridge is a small add-on module of this library; one bridge serves exactly one device, whose address (unit ID) is set at the gateway as "Device ID". If the instance shows status 201, the connection test names the reason (no bridge, no gateway at the bridge, gateway inactive, no answer). External RTU-to-TCP gateways (e.g. Waveshare/USR) continue to work via "Direct".', 'visible' => $this->ReadPropertyString('ConnectionType') === 'gateway'],
                         ['type' => 'Label', 'caption' => '🛡️ Insulation resistance (Riso): available for GoodWe, Huawei, Sungrow, SMA and Kostal; optional for Growatt and Fronius (model-dependent, depending on the SunSpec register). Solis, SolaX, SolarEdge, Deye, Solplanet, Victron GX and FoxESS do not provide it.'],
                         ['type' => 'Label', 'caption' => 'Register addresses are in the description field of each variable (object manager, column "Description").'],
                     ]),
@@ -1441,7 +1617,7 @@ class InverterHub extends IPSModule
 If DC3/PV3 is used as the battery connection, enable the switch above: current, voltage and power of PV3 are then not read. PV1/PV2 and the battery measurements stay active.
 This KOSTAL HTTP API does not provide a battery temperature, so it is not read in HTTP mode. Variables that already exist stay untouched, they are simply no longer updated.',
                         ],
-                        ['type' => 'Label', 'caption' => 'ℹ️ "Symbox gateway" addresses the built-in RS485 port of the Symcon hardware via a native ModBus gateway. Procedure: select the ModBus gateway below, click "Create bridge and connect" (creates the bridge, connects it and enters it) and then click "Apply". IP address, port and unit ID then no longer apply — the device address (unit ID) is set at the gateway as "Device ID", one bridge serves exactly one device. If no values arrive, check this device ID first. Reading follows the scheme of Symcon\'s reference module, writing (control commands) is still untested. For an external RTU-to-TCP gateway (e.g. Waveshare/USR) please use "Direct" with its IP/port — that works today.', 'name' => 'GatewayModeHelp', 'visible' => $this->ReadPropertyString('ConnectionType') === 'gateway'],
+                        ['type' => 'Label', 'caption' => 'ℹ️ "ModBus gateway (Symcon)" addresses a native Symcon ModBus gateway, e.g. the built-in RS485 port of the Symcon hardware. Procedure: select the ModBus gateway below, click "Create bridge and connect" (creates the bridge, connects it and enters it) and then click "Apply". IP address, port and unit ID then no longer apply — the device address (unit ID) is set at the gateway as "Device ID", one bridge serves exactly one device. If no values arrive, check this device ID first. Reading follows the scheme of Symcon\'s reference module, writing (control commands) is still untested. For an external RTU-to-TCP gateway (e.g. Waveshare/USR) please use "Direct" with its IP/port — that works today.', 'name' => 'GatewayModeHelp', 'visible' => $this->ReadPropertyString('ConnectionType') === 'gateway'],
                         // IP-Adresse ODER Hostname erlaubt (fsockopen löst den
                         // Namen per DNS auf) - so überlebt die Instanz einen
                         // IP-Wechsel des Wechselrichters, wenn ein fester Name
@@ -1798,7 +1974,7 @@ This KOSTAL HTTP API does not provide a battery temperature, so it is not read i
         if ($this->ReadPropertyString('Manufacturer') === 'kostal' || $this->ReadPropertyString('ConnectionType') === 'kostal_http') {
             $options[] = ['label' => 'Kostal HTTP API v1 (read only, PLENTICORE plus gen. 2)', 'value' => 'kostal_http'];
         }
-        $options[] = ['label' => 'Symbox gateway (built-in RS485 port, beta)', 'value' => 'gateway'];
+        $options[] = ['label' => 'ModBus gateway (Symcon)', 'value' => 'gateway'];
         $options[] = ['label' => 'MQTT (Symcon MQTT server, Hoymiles MS-A2 only, preview)', 'value' => 'mqtt'];
         return $options;
     }
@@ -2278,7 +2454,7 @@ This KOSTAL HTTP API does not provide a battery temperature, so it is not read i
     // (15.11.2026, Wunsch EMS fuer die Statuszeile). Gruppe 'diag', kein Steuerpunkt, keine Aktion.
     private function WriteDiagVars(): array
     {
-        return IHUB_WriteDiag::vars();
+        return array_merge(IHUB_WriteDiag::vars(), IHUB_Fallback::vars());
     }
 
     /**

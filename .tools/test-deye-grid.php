@@ -15,6 +15,7 @@ class GfHub extends InverterHub
     public $maker = 'solis';
     public function __construct() { $this->InstanceID = 1; }
     public function ReadPropertyString($n) { return $n === 'Manufacturer' ? $this->maker : 'ems'; }
+    public function ReadAttributeString($n) { return ''; }
     public function ReadPropertyBoolean($n) { return false; }
     public function ReadPropertyInteger($n) { return 0; }
 }

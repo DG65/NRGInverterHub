@@ -3,7 +3,7 @@
 [Deutsche Version: README.md](README.md)
 
 ![Symcon](https://img.shields.io/badge/Symcon-PHP%20module-blue)
-![Module version](https://img.shields.io/badge/Version-0.97.4-informational)
+![Module version](https://img.shields.io/badge/Version-0.98.0-informational)
 ![Symcon version](https://img.shields.io/badge/Symcon-%E2%89%A5%209.0-orange)
 ![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-lightgrey)
 [![PayPal](https://img.shields.io/badge/PayPal-Donate-blue?logo=paypal)](https://paypal.me/DietmarGureth)
@@ -80,6 +80,18 @@ battery power can be inverted by a switch. The displayed data point then follows
 convention. Use them only if the device really reports a direction wrongly: they change the stored
 variable itself, and other modules that read it adopt the changed direction.
 
+**Control authority "External, EMS as fallback":** on instances with control points the user decides who may write
+("EMS", "External", "None" or "External, EMS as fallback"). With "External, EMS as fallback" every write access is refused,
+as with "External". Only when the energy management explicitly requests a takeover
+(`IHUB_RequestFallback($id, $reason, $until)`, `$until` as Unix time, no further in the future than the hours set in the
+instance, default 12) may it write until that time; afterwards "External" applies again. `IHUB_ReleaseFallback($id)` ends
+it early, `IHUB_CanWrite($id)` asks beforehand whether a command would go through (`IPS_RequestAction` also reports `true`
+for a refused command). Every takeover is written to the message log, shown in the form (last five) and kept in the
+variables `fb_active`, `fb_since`, `fb_until`, `fb_reason`; refused commands are counted in `ctl_write_denied_count` and
+`ctl_write_denied_time`. The control authority itself is never changed by it. Symcon does not reveal who calls the
+function: protection comes from the control authority chosen by the user, the limited duration and the visible log with
+reason.
+
 ### InverterHubDiscovery
 
 A **configurator** module that searches an IP range in the local network for inverters on Modbus
@@ -129,14 +141,14 @@ the device).
 - **Why an instance of its own:** as with the gateway bridge, only the bridge carries the MQTT
   interfaces; the main module stays without a mandatory parent instance.
 
-### InverterHubBridge (Symbox gateway, built-in RS485 port)
+### InverterHubBridge (Symcon ModBus gateway)
 
 A small add-on module ("NRG-Stack InverterHub Bridge (ModBus gateway)") that connects an
 InverterHub instance to a **native ModBus gateway** of Symcon, for example the built-in RS485 port
 of the Symbox. External RTU-to-TCP gateways (e.g. Waveshare/USR) do not need it; they keep working
 via "Direct" with IP address and port.
 
-Setup in the InverterHub instance: choose connection type **"Symbox gateway"**, select the ModBus
+Setup in the InverterHub instance: choose connection type **"ModBus gateway (Symcon)"**, select the ModBus
 gateway, click **"Create bridge and connect"** (creates the bridge, connects it to the gateway and
 enters it), then **Apply**. An existing bridge on the same gateway is reused.
 

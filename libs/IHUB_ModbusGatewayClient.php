@@ -67,7 +67,7 @@ class IHUB_ModbusGatewayClient
         if (!self::$warned) {
             self::$warned = true;
             if (is_callable($this->logger)) {
-                call_user_func($this->logger, IHUB_Text::t('Symbox gateway write path (%s) is an untested derivation from the verified read path - not yet confirmed on real hardware.', $what));
+                call_user_func($this->logger, IHUB_Text::t('ModBus gateway write path (%s) is an untested derivation from the verified read path - not yet confirmed on real hardware.', $what));
             }
         }
     }

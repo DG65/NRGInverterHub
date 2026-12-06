@@ -112,7 +112,7 @@ class InverterHubBridge extends IPSModule
             'elements' => [
                 ['type' => 'Label', 'caption' => 'This bridge connects an InverterHub instance to a Symcon ModBus gateway, for example the built-in RS485 port of the Symbox.'],
                 ['type' => 'Label', 'caption' => 'One bridge serves exactly one device: you set the device address (unit ID) at the gateway as "Device ID". A second device on the same bus needs a second gateway and a second bridge.'],
-                ['type' => 'Label', 'caption' => 'In the InverterHub instance select "Symbox gateway" as the connection type and select this bridge here.'],
+                ['type' => 'Label', 'caption' => 'In the InverterHub instance select "ModBus gateway (Symcon)" as the connection type and select this bridge here.'],
                 ['type' => 'Label', 'caption' => $status],
             ],
             'actions' => [],
