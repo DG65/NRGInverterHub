@@ -35,6 +35,10 @@ class IHUB_RctPowerDriver implements IHUB_InverterDriverInterface
     const OID_USE_GRID     = 0x36A9E9A6;   // power_mng.use_grid_power_enable, Bool, nur Anzeige
     const OID_SOC_MIN      = 0xCE266F0F;   // power_mng.soc_min, 0..1, nur Anzeige
 
+    // Werte des zweiten Turms: erst ab zwei gemeldeten Türmen anlegen und beschreiben. Mit einem Turm liefert das Gerät dort
+    // Scheinwerte (daniel81w1, 07.11.2026: 399,9 V und SoC 95 % bei Anzahl 1).
+    const TOWER2_IDENTS = ['bat2_volt', 'bat2_curr', 'bat2_power', 'bat2_soc', 'bat2_soh'];
+
     public function getBaseVars()
     {
         return [
@@ -227,20 +231,22 @@ class IHUB_RctPowerDriver implements IHUB_InverterDriverInterface
             if ($v !== null && $a !== null) {
                 $hub->SetVarFloat('bat1_power', $v * $a);
             }
-            $v2 = $mb->readFloat(self::OID_T2_VOLT);
-            $a2 = $mb->readFloat(self::OID_T2_CURR);
-            if ($v2 !== null) {
-                $hub->SetVarFloat('bat2_volt', $v2);
-            }
-            if ($a2 !== null) {
-                $hub->SetVarFloat('bat2_curr', $a2);
-            }
-            if ($v2 !== null && $a2 !== null) {
-                $hub->SetVarFloat('bat2_power', $v2 * $a2);
-            }
-            $s2 = self::pct($mb->readFloat(self::OID_SOC2));
-            if ($s2 !== null) {
-                $hub->SetVarInt('bat2_soc', $s2);
+            if ($hub->GetVarInt('bat_tower_count') >= 2) {
+                $v2 = $mb->readFloat(self::OID_T2_VOLT);
+                $a2 = $mb->readFloat(self::OID_T2_CURR);
+                if ($v2 !== null) {
+                    $hub->SetVarFloat('bat2_volt', $v2);
+                }
+                if ($a2 !== null) {
+                    $hub->SetVarFloat('bat2_curr', $a2);
+                }
+                if ($v2 !== null && $a2 !== null) {
+                    $hub->SetVarFloat('bat2_power', $v2 * $a2);
+                }
+                $s2 = self::pct($mb->readFloat(self::OID_SOC2));
+                if ($s2 !== null) {
+                    $hub->SetVarInt('bat2_soc', $s2);
+                }
             }
         }
         return true;
@@ -268,14 +274,19 @@ class IHUB_RctPowerDriver implements IHUB_InverterDriverInterface
             $n = $this->readUInt($mb, self::OID_TOWER_COUNT);
             if ($n !== null && $n <= 16) {
                 $hub->SetVarInt('bat_tower_count', $n);
+                if ($n >= 2) {
+                    $hub->EnsureDriverVars(implode(',', self::TOWER2_IDENTS));
+                }
             }
             $h1 = self::pct($mb->readFloat(self::OID_SOH1));
             if ($h1 !== null) {
                 $hub->SetVarInt('bat_soh', $h1);
             }
-            $h2 = self::pct($mb->readFloat(self::OID_SOH2));
-            if ($h2 !== null) {
-                $hub->SetVarInt('bat2_soh', $h2);
+            if ($hub->GetVarInt('bat_tower_count') >= 2) {
+                $h2 = self::pct($mb->readFloat(self::OID_SOH2));
+                if ($h2 !== null) {
+                    $hub->SetVarInt('bat2_soh', $h2);
+                }
             }
         }
         if ($hub->GetPropBool('GroupBatState')) {

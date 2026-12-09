@@ -173,6 +173,9 @@ class HubMock {
     function SetVarFloat($i, $x) { $this->v[$i] = $x; } function SetVarInt($i, $x) { $this->v[$i] = $x; }
     function SetVarBool($i, $x) { $this->v[$i] = $x; } function SetVarStr($i, $x) { $this->v[$i] = $x; }
     function GetPropBool($n) { return $this->groups[$n] ?? false; }
+    public $ensured = '';
+    function GetVarInt($i) { return $this->v[$i] ?? -1; }
+    function EnsureDriverVars($ids) { $this->ensured = $ids; }
 }
 $pipes = server('normal', $proc, $port);
 $d = new IHUB_RctPowerDriver(); $h = new HubMock();
@@ -198,7 +201,7 @@ $pipes = server('full', $proc, $port);
 $d = new IHUB_RctPowerDriver(); $h = new HubMock();
 $h->groups['GroupBatTowers'] = $h->groups['GroupBatState'] = $h->groups['GroupControlState'] = true;
 $c = new IHUB_RctClient('127.0.0.1', $port, 2.0);
-try { $d->readFast($c, $h); $d->readSlow($c, $h); } catch (Throwable $e) { echo '  FAIL Lesen warf: ' . $e->getMessage() . "\n"; $fail++; }
+try { $d->readFast($c, $h); $d->readSlow($c, $h); $d->readFast($c, $h); } catch (Throwable $e) { echo '  FAIL Lesen warf: ' . $e->getMessage() . "\n"; $fail++; }
 ok($h->v['bat_volt_total'] === 750.0 && $h->v['bat_curr_total'] === -20.0, 'Gesamtspannung und Gesamtstrom');
 ok($h->v['bat1_power'] === 380.0 * -10.0, 'Turm 1 Leistung = Spannung x Strom');
 ok($h->v['bat2_volt'] === 372.0 && $h->v['bat2_curr'] === -10.0 && $h->v['bat2_power'] === 372.0 * -10.0, 'Turm 2 Spannung, Strom, Leistung');
@@ -210,7 +213,21 @@ ok($h->v['bat_mode_state'] === 3, 'power_mng.state');
 ok($h->v['bat_was_empty'] === false && $h->v['bat_was_full'] === true, 'bat_empty_full: Bit 0 / Bit 1');
 ok($h->v['rct_strategy'] === 2 && $h->v['rct_external_active'] === true, 'Strategie 2 = externe Steuerung aktiv');
 ok($h->v['rct_power_extern'] === -3000.0 && $h->v['rct_use_grid'] === true && $h->v['rct_soc_min'] === 7, 'externe Sollleistung, Netzbezug erlaubt, Mindest-SOC');
+ok($h->ensured === 'bat2_volt,bat2_curr,bat2_power,bat2_soc,bat2_soh', 'ab zwei Türmen werden die Turm-2-Variablen angefordert');
 $c->close(); proc_terminate($proc); proc_close($proc);
+// Ein Turm: Turm 2 liefert Scheinwerte, nichts davon wird angelegt oder geschrieben
+$one = new class {
+    public $asked = [];
+    function read($oid) { return $oid === 0x663F1452 ? "\x01" : null; }
+    function readFloat($oid) { $this->asked[] = $oid; return in_array($oid, [0x959930BF, 0x65EED11B, 0x21961B58], true) ? 0.5 : ([0xFCA1CBB5 => 399.9, 0x79D7D617 => 0.0, 0x8B4BE168 => 0.95, 0x1781CD31 => 1.0][$oid] ?? null); }
+    function readInt32($oid) { return null; }
+};
+$h = new HubMock(); $h->groups['GroupBatTowers'] = true;
+(new IHUB_RctPowerDriver())->readSlow($one, $h); (new IHUB_RctPowerDriver())->readFast($one, $h);
+ok($h->v['bat_tower_count'] === 1 && $h->ensured === '', 'ein Turm: keine Turm-2-Variablen angefordert');
+ok(array_intersect(IHUB_RctPowerDriver::TOWER2_IDENTS, array_keys($h->v)) === [], 'ein Turm: keine Scheinwerte von Turm 2');
+ok(array_intersect([0xFCA1CBB5, 0x79D7D617, 0x8B4BE168, 0x1781CD31], $one->asked) === [], 'ein Turm: Turm-2-Objekte werden gar nicht abgefragt');
+ok($h->v['bat1_power'] === 0.25, 'ein Turm: Turm 1 Leistung wie bisher');
 // Gruppen aus: keine der neuen Variablen wird angefasst
 $pipes = server('full', $proc, $port);
 $h = new HubMock(); $c = new IHUB_RctClient('127.0.0.1', $port, 2.0);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.98.1 (2026-12-09)
+
+- **RCT Power: Werte des zweiten Batterieturms erst ab zwei Türmen.** Mit nur einem Turm liefert das Gerät für Turm 2 Scheinwerte (gemeldet: 399,9 V und SoC 95 %). Die fünf Variablen von Turm 2 (Spannung, Strom, Leistung, SoC, Gesundheitszustand) werden jetzt erst angelegt und beschrieben, wenn das Gerät mindestens zwei Türme meldet. Bereits vorhandene Variablen werden nicht gelöscht; bei einem Turm bleiben sie auf dem letzten Stand stehen und können von Hand ausgeblendet werden. Rückmeldung: daniel81w1 (Forum), bei dem zwei Türme laufen und Anzahl sowie Vorzeichen passen.
+
 ## 0.98.0 (2026-12-06)
 
 - **Neue Steuerhoheit „Extern, EMS als Rückfall“** (Auftrag EMS, 06.12.2026, Anlass: Tibber steuert den Hausakku dauerhaft und schreibt 4 Sekunden nach jeder Änderung zurück). Sie verhält sich im Normalfall wie „Extern“: jeder Schreibzugriff wird abgelehnt. Das Energiemanagement kann mit `IHUB_RequestFallback($id, $grund, $bis)` ausdrücklich eine Übernahme anfordern; bis zur genannten Unixzeit sind Schreibzugriffe erlaubt, danach gilt automatisch wieder „Extern“. Abgelehnt wird die Anforderung bei fremder Steuerhoheit, ohne Steuerpunkte, ohne Grund, mit Endzeit in der Vergangenheit oder weiter in der Zukunft als die neue Einstellung „Rückfall-Übernahme: längste Dauer (Stunden)“ (Vorgabe 12) erlaubt. `IHUB_ReleaseFallback($id)` beendet früher. Die Steuerhoheit bleibt Eigentum des Nutzers, die Übernahme ist ein Laufzeitzustand (kein `IPS_SetProperty`); ein voller Modul-Reload beendet sie.

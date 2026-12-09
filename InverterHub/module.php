@@ -2430,6 +2430,11 @@ This KOSTAL HTTP API does not provide a battery temperature, so it is not read i
         }
         $this->PruneForeignObjects($valid);
 
+        $deferred = [];
+        if ($driver instanceof IHUB_RctPowerDriver && $this->GetVarInt('bat_tower_count') < 2) {
+            $deferred = array_flip(IHUB_RctPowerDriver::TOWER2_IDENTS);
+        }
+
         $pos = 0;
         foreach ($driver->getBaseVars() as $v) {
             $this->RegisterVar($v, $pos++);
@@ -2437,9 +2442,16 @@ This KOSTAL HTTP API does not provide a battery temperature, so it is not read i
         foreach ($driver->getOptionalGroups() as $propName => $group) {
             if ($this->ReadPropertyBoolean($propName)) {
                 foreach ($this->MpptFiltered($group['vars']) as $v) {
-                    if (!isset($suppressed[$v[0]])) {
-                        $this->RegisterVar($v, $pos++);
+                    if (isset($suppressed[$v[0]])) {
+                        continue;
                     }
+                    // Aufgeschobene Variablen (RCT Turm 2) bekommen ihre Position, werden aber erst bei Bedarf angelegt.
+                    // Vorhandene bleiben erhalten.
+                    if (isset($deferred[$v[0]]) && !$this->FindVarByIdent($v[0])) {
+                        $pos++;
+                        continue;
+                    }
+                    $this->RegisterVar($v, $pos++);
                 }
             }
         }
@@ -2448,6 +2460,26 @@ This KOSTAL HTTP API does not provide a battery temperature, so it is not read i
         }
         // Frueher angelegte Kategorien (cat_*) sind jetzt leer und werden entfernt.
         $this->PruneForeignObjects($valid);
+    }
+
+    // Legt aufgeschobene Variablen des Treibers nachträglich an (Aufruf durch den Treiber, Idents mit Komma getrennt).
+    // Nur Variablen eingeschalteter Gruppen; Vorhandenes bleibt unverändert.
+    public function EnsureDriverVars(string $idents): void
+    {
+        $wanted = array_flip(explode(',', $idents));
+        $driver = $this->GetDriver();
+        $pos = count($driver->getBaseVars());
+        foreach ($driver->getOptionalGroups() as $propName => $group) {
+            if (!$this->ReadPropertyBoolean($propName)) {
+                continue;
+            }
+            foreach ($this->MpptFiltered($group['vars']) as $v) {
+                if (isset($wanted[$v[0]]) && !$this->FindVarByIdent($v[0])) {
+                    $this->RegisterVar($v, $pos);
+                }
+                $pos++;
+            }
+        }
     }
 
     // Vom Kern fuer jede Instanz mit Steuerpunkten gefuehrte Meldung, ob Schreibbefehle angekommen sind
