@@ -23,6 +23,7 @@ require_once __DIR__ . '/../libs/IHUB_SolisDispatch.php';
 require_once __DIR__ . '/../libs/IHUB_RemoteSolis.php';
 require_once __DIR__ . '/../libs/IHUB_RemoteFoxEss.php';
 require_once __DIR__ . '/../libs/IHUB_RemoteDeye.php';
+require_once __DIR__ . '/../libs/IHUB_RemoteDeyeTou.php';
 require_once __DIR__ . '/../libs/IHUB_RemoteSolax.php';
 require_once __DIR__ . '/../libs/IHUB_RemoteSma.php';
 require_once __DIR__ . '/../libs/IHUB_RemoteFronius.php';
@@ -160,6 +161,9 @@ class InverterHub extends IPSModule
         // Laufzeitzustand (Attribut FallbackState). FallbackMaxHours begrenzt, wie weit das Ende in der Zukunft liegen darf.
         $this->RegisterPropertyInteger('FallbackMaxHours', IHUB_Fallback::DEFAULT_MAX_HOURS);
         $this->RegisterAttributeString('FallbackState', '');
+        // Deye ohne Fernmodus: Steuerung über die sechs Zeitfenster. Ab Werk aus, weil der Zeitplan des Nutzers überschrieben wird.
+        $this->RegisterPropertyBoolean('DeyeTouManage', false);
+        $this->RegisterAttributeString('DeyeTouState', '');
         $this->RegisterAttributeString('FallbackLog', '');
         // Architektur-Entscheidung (Dietmar, 29.08.2026): InverterHub ist REINE
         // Kommunikationsschicht. Jede Steuerungs-POLITIK - Heartbeat/Reassert
@@ -1143,14 +1147,20 @@ class InverterHub extends IPSModule
                 'failsafeEffID' => $find('rc_failsafe_eff_sec'), 'ratedWID' => $find('rc_rated_w'),
                 'failsafeSec' => max(0, $this->GetVarInt('rc_failsafe_decl_sec')),
             ];
+            if ($find('rc_discharge') > 0) {
+                $remoteControl['dischargeID'] = $find('rc_discharge');   // 1.12: fehlt = Entladen möglich
+            }
         }
         // Fremdanbindung (1.10): Totmann auch auf Eintragsebene, damit Konsumenten ihn ohne Blick in remoteControl finden.
         // 0 = kein Totmann bekannt: dann gibt das Energiemanagement Fremdmodulen nichts frei (eigene Module bleiben ausgenommen).
         $failsafeSec = (int)($remoteControl['failsafeSec'] ?? 0);
+        // Zeitfensterweg (Deye): die Zeit ist die Fensterlänge, kein Totmann im Gerät.
+        $touWindow = $remoteControl !== [] && $this->GetVarInt('rc_version') === IHUB_RemoteDeyeTou::VERSION && $this->ReadPropertyString('Manufacturer') === 'deye';
         if ($remoteControl !== [] && $failsafeSec > 0) {
-            $remoteControl['failsafeMode'] = 'deadman';
+            $remoteControl['failsafeMode'] = $touWindow ? 'tou_window' : 'deadman';
         }
         return [
+            // 1.11 -> 1.12: remoteControl.dischargeID (rc_discharge), failsafeMode 'tou_window' (Deye-Zeitfenster)
             // 1.9 -> 1.10: contractType 'inverter' und remoteControl.failsafeSec (Fremdanbindung, EMS-Rundschreiben 20.11.2026; 0 = kein Totmann bekannt)
             // 1.8 -> 1.9: remoteControl (gemeinsame Fernsteuerung aller Hersteller, EMS-Auftrag 19.11.2026; leer ohne Fernsteuerung)
             // 1.7 -> 1.8: dispatch (Solis Remote Dispatch, EMS-Auftrag 19.11.2026; leeres Array bei Treibern ohne Dispatch).
@@ -1165,10 +1175,10 @@ class InverterHub extends IPSModule
             // leer ohne Zaehlerphasen).
             // 1.5 -> 1.6: batteryChargeEnergyID/batteryDischargeEnergyID (EMS-Wunsch 17.11.2026,
             // belastbare Batterie-Gesamtzaehler kWh, bisher nur GoodWe: bms_e_*_total; sonst 0).
-            'contractVersion'  => '1.11',
+            'contractVersion'  => '1.12',
             'contractType'     => 'inverter',
             'failsafeSec'      => $failsafeSec,
-            'failsafeMode'     => 'deadman',   // Konsument erneuert den Befehl innerhalb failsafeSec/2; ohne failsafeSec > 0 keine Freigabe
+            'failsafeMode'     => $touWindow ? 'tou_window' : 'deadman',   // Konsument erneuert den Befehl innerhalb failsafeSec/2; ohne failsafeSec > 0 keine Freigabe
             'houseLoadID'      => $find('house_load_total'),
             'gridServiceCapabilities' => $gridServiceCapabilities,
             'instanceID'       => $this->InstanceID,
@@ -1277,6 +1287,17 @@ class InverterHub extends IPSModule
                         'type'    => 'Label',
                         'name'    => 'FallbackStatus',
                         'caption' => $this->FallbackStatusText(),
+                    ];
+                }
+                if ($this->ReadPropertyString('Manufacturer') === 'deye') {
+                    $groupItems[] = [
+                        'type'    => 'CheckBox',
+                        'name'    => 'DeyeTouManage',
+                        'caption' => 'Let the EMS manage the time windows (only for devices without remote mode; untested)',
+                    ];
+                    $groupItems[] = [
+                        'type'    => 'Label',
+                        'caption' => 'This overwrites your time of use schedule with six fixed windows of 4 hours. The previous schedule is saved and restored when you switch this off again. There is no failsafe: if Symcon stops while grid charging is set, the inverter repeats it every day in that window.',
                     ];
                 }
                 // Live bestaetigt (26.07.2026): Register ctl_ems_mode/ctl_ems_power
@@ -3123,6 +3144,17 @@ This KOSTAL HTTP API does not provide a battery temperature, so it is not read i
     // Öffentlicher Wrapper: ReadPropertyBoolean() ist bei IPSModule protected
     // und daher von externen Treiber-Klassen (IHUB_GoodweDriver etc.) nicht direkt
     // aufrufbar.
+    // Zeitfensterweg Deye: Sicherung des Zeitplans und zuletzt gesetztes Fenster (JSON).
+    public function GetDeyeTouState(): string
+    {
+        return $this->ReadAttributeString('DeyeTouState');
+    }
+
+    public function SetDeyeTouState(string $json): void
+    {
+        $this->WriteAttributeString('DeyeTouState', $json);
+    }
+
     public function GetPropBool(string $name)
     {
         return $this->ReadPropertyBoolean($name);

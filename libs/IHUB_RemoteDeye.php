@@ -61,7 +61,8 @@ class IHUB_RemoteDeye implements IHUB_RemoteAdapter
     {
         $r = $mb->readHolding(self::REG_MODE, 1);
         if ($r === null) {
-            return null;
+            // Ausnahme 2 (Register gibt es nicht) kommt wie "keine Antwort" an: antwortet Register 0, fehlt nur der Fernmodus.
+            return $mb->readHolding(0, 1) === null ? null : ['available' => false, 'version' => 0, 'status' => 0];
         }
         $v = $mb->u16($r, 0);
         if ($v === self::NOT_AVAILABLE || $v > 3) {

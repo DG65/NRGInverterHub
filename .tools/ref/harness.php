@@ -160,6 +160,10 @@ class RefHub
         $this->real = $stub;
     }
     public function SetVarFloat(string $i, float $v) { $this->vars[$i] = ['F', $v]; }
+    public $touState = "";
+    public function GetDeyeTouState(): string { return $this->touState; }
+    public function SetDeyeTouState(string $s): void { $this->touState = $s; }
+    public function CanWrite(): bool { return true; }
     public $outliers = [];
     public function NoteOutlier(string $i, float $v, float $l) { $this->outliers[] = [$i, $v, $l]; }
     public function SetVarInt(string $i, int $v) { $this->vars[$i] = ['I', $v]; }
@@ -173,7 +177,7 @@ class RefHub
     public $published = [];
     public $publishOk = true;
     public function VictronMqttPublish(string $t, string $p) { $this->published[] = [$t, $p]; return $this->publishOk; }
-    public function GetPropBool(string $n) { return array_key_exists($n, $this->props) ? (bool)$this->props[$n] : $this->defaultProp; }
+    public function GetPropBool(string $n) { if ($n === "DeyeTouManage" && !isset($this->props[$n])) { return false; } return array_key_exists($n, $this->props) ? (bool)$this->props[$n] : $this->defaultProp; }
     public function GetVarInt(string $i) { return isset($this->vars[$i]) ? (int)$this->vars[$i][1] : (int)($this->seed[$i] ?? 0); }
     public function GetVarFloat(string $i) { return isset($this->vars[$i]) ? (float)$this->vars[$i][1] : (float)($this->seed[$i] ?? 0.0); }
     public function WarnUser(string $m) { $this->warn[] = $m; }

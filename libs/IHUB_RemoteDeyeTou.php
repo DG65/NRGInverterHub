@@ -1,0 +1,342 @@
+<?php
+
+// ---------------------------------------------------------------------------
+// IHUB_RemoteDeyeTou — Deye dreiphasig OHNE Fernmodus 1100: Steuerung über die sechs Zeitfenster ("Time of Use"), seit 0.99.0.
+// Nur wenn der Nutzer "Zeitfenster durch EMS verwalten" einschaltet (er verliert damit seinen eigenen Zeitplan; er wird gesichert und beim
+// Ausschalten zurückgeschrieben). UNGETESTET: nur nach Deye MODBUS-RTU 3P V104.1/V105.4 gebaut (rc_tested = false).
+//
+//   0 Gerätetyp (0x0500 NV / 0x0600 HV dreiphasig)   62-64 Geräteuhr (Stunde = Low-Byte von 63)
+//   111 Batterie nach Spannung 0 / Kapazität 1       117 Low-Batt-SOC     128 Netzladestrom A     130 Netzladen frei
+//   146 TOU: Bit0 an, Bit1-7 Wochentage              148-153 Zeiten HHMM  154-159 Leistung (NV 1 W, HV 10 W)
+//   166-171 SOC je Fenster                           172-177 Bit0 Netzladen (übrige Bits bleiben)
+//   587 Batteriespannung (NV 0,01 V, HV 0,1 V)       588 SOC
+//
+// Diese Register liegen dauerhaft im Gerät (EEPROM): geschrieben wird nur, was vom gelesenen Stand abweicht, die Zeiten nur beim Einrichten.
+// Register 178 (Sonderfunktionen) wird nie beschrieben. Es gibt keinen Totmann: fällt Symcon aus, bleibt ein gesetztes Netzladen stehen und
+// wirkt jeden Tag im selben Fenster.
+// ---------------------------------------------------------------------------
+class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
+{
+    const VERSION = 2;                 // rc_version: 1 = Fernmodus 1100, 2 = Zeitfenster
+    const TYPE_LV = 0x0500;
+    const TYPE_HV = 0x0600;
+    const TIMES = [0, 400, 800, 1200, 1600, 2000];
+    const DECLARED_FAILSAFE_S = 14400; // Fensterlänge, KEIN Totmann des Geräts (failsafeMode 'tou_window')
+    const CURRENT_MAX_A = 185;
+    const CURRENT_STEP_A = 2;          // 128 erst bei größerer Abweichung neu schreiben
+    const SOC_FALLBACK = 10;
+
+    public static $gapUs = 300000;
+    public static $readbackUs = 400000;
+    public static $retryPauseUs = 1500000;
+
+    private $hub;
+
+    public function __construct($hub)
+    {
+        $this->hub = $hub;
+    }
+
+    public function info(): array
+    {
+        return [
+            'vendor' => 'Deye (time of use)', 'source' => 'Deye MODBUS-RTU 3P V104.1/V105.4, registers 128-177',
+            'tested' => false, 'modes' => [0, 1, 2], 'gridCharge' => false, 'socWindow' => true,
+            'failsafeMinSec' => self::DECLARED_FAILSAFE_S, 'failsafeMaxSec' => self::DECLARED_FAILSAFE_S, 'failsafeDefaultSec' => self::DECLARED_FAILSAFE_S,
+            'pitfalls' => [
+                'untested: built from the manufacturer document only',
+                'no failsafe in the device: a set grid charge stays and repeats every day while Symcon is down',
+                'persistent registers: written only when the value differs',
+                'charging only, no discharge or feed-in setpoint',
+            ],
+        ];
+    }
+
+    public function capability($mb): ?array
+    {
+        $t = $mb->readHolding(0, 1);
+        if ($t === null) {
+            return null;
+        }
+        $type = $mb->u16($t, 0) & 0xFF00;
+        if ($type !== self::TYPE_LV && $type !== self::TYPE_HV) {
+            return ['available' => false, 'version' => 0, 'status' => 0];
+        }
+        $rated = 0;
+        $p = $mb->readHolding(20, 2);
+        if ($p !== null) {
+            $rated = (int)round((($mb->u16($p, 1) << 16) | $mb->u16($p, 0)) / 10);
+        }
+        $tou = $mb->readHolding(146, 1);
+        if ($tou === null) {
+            return null;
+        }
+        return ['available' => true, 'version' => self::VERSION, 'status' => $mb->u16($tou, 0) & 1, 'ratedW' => $rated, 'type' => $type];
+    }
+
+    public function capabilityError(?array $cap): string
+    {
+        if ($cap === null) {
+            return IHUB_Text::t('Deye time of use: the device did not answer.');
+        }
+        return $cap['available'] ? '' : IHUB_Text::t('Deye time of use: only three-phase hybrid inverters are supported (register 0).');
+    }
+
+    private function readBlock($mb): ?array
+    {
+        $a = $mb->readHolding(128, 3);     // 128-130
+        $b = $mb->readHolding(146, 32);    // 146-177
+        if ($a === null || $b === null || count($a) < 3 || count($b) < 32) {
+            return null;
+        }
+        $out = [128 => $mb->u16($a, 0), 130 => $mb->u16($a, 2), 146 => $mb->u16($b, 0)];
+        for ($r = 148; $r <= 177; $r++) {
+            $out[$r] = $mb->u16($b, $r - 146);
+        }
+        return $out;
+    }
+
+    public function prepare($mb, array $cap): array
+    {
+        $full = $this->capability($mb);
+        if ($full === null || !$full['available']) {
+            return $cap;
+        }
+        $cap = $full + $cap;
+        $regs = $this->readBlock($mb);
+        $mode = $mb->readHolding(111, 1);
+        $low = $mb->readHolding(117, 1);
+        $clock = $mb->readHolding(63, 1);
+        $bat = $mb->readHolding(587, 2);
+        if ($regs === null || $mode === null || $low === null || $clock === null || $bat === null) {
+            return $cap;
+        }
+        $hour = $mb->u16($clock, 0) & 0xFF;
+        $cap['regs'] = $regs;
+        $cap['byCapacity'] = $mb->u16($mode, 0) === 1;
+        $cap['lowBatt'] = $mb->u16($low, 0);
+        $cap['slot'] = $hour <= 23 ? intdiv($hour, 4) : -1;
+        $cap['volt'] = $mb->u16($bat, 0) / ($cap['type'] === self::TYPE_HV ? 10 : 100);
+        $cap['soc'] = $mb->u16($bat, 1);
+        $cap['state'] = $this->state();
+        return $cap;
+    }
+
+    private function state(): array
+    {
+        $s = json_decode($this->hub->GetDeyeTouState(), true);
+        return is_array($s) ? $s : [];
+    }
+
+    public function validate(array $req, ?array $cap): string
+    {
+        $mode = (int)$req['mode'];
+        if (!in_array($mode, [0, 1, 2], true)) {
+            return IHUB_Text::t('Deye time of use: mode %s is not offered (0 automatic, 1 hold, 2 grid charging).', $mode);
+        }
+        if (!isset($cap['regs'])) {
+            return IHUB_Text::t('Deye time of use: the settings could not be read, nothing was written.');
+        }
+        if (!$cap['byCapacity']) {
+            return IHUB_Text::t('Deye time of use: the inverter runs the battery by voltage (register 111). Set it to capacity (SOC) on the device.');
+        }
+        if ($cap['slot'] < 0) {
+            return IHUB_Text::t('Deye time of use: the device clock is invalid.');
+        }
+        if (!empty($cap['state']['setup'])) {
+            foreach (self::TIMES as $i => $time) {
+                if ($cap['regs'][148 + $i] !== $time) {
+                    return IHUB_Text::t('Deye time of use: the time windows were changed on the device. Switch the option off and on again to set them up.');
+                }
+            }
+        }
+        if ($mode === 2) {
+            if ((int)$req['watts'] <= 0) {
+                return IHUB_Text::t('Deye time of use: only charging is possible, the power must be positive.');
+            }
+            if ($cap['volt'] <= 0) {
+                return IHUB_Text::t('Deye time of use: the battery voltage is unknown, the charge current cannot be calculated.');
+            }
+        }
+        return '';
+    }
+
+    private function neutralSoc(array $req, array $cap): int
+    {
+        $s = (int)($req['socMin'] ?? 0);
+        if ($s <= 0) {
+            $s = (int)$cap['lowBatt'];
+        }
+        return min(100, $s > 0 ? $s : self::SOC_FALLBACK);
+    }
+
+    /** Sollstand der Register, Reihenfolge = Schreibreihenfolge. Nur das laufende Fenster weicht von neutral ab. */
+    public function desired(array $req, array $cap): array
+    {
+        $cur = $cap['regs'];
+        $mode = (int)$req['mode'];
+        $slot = $cap['slot'];
+        $neutral = $this->neutralSoc($req, $cap);
+        $setup = empty($cap['state']['setup']);
+        $want = [];
+        if ($setup) {
+            $unit = $cap['type'] === self::TYPE_HV ? 10 : 1;
+            $power = (int)min(8000, round(((int)($cap['ratedW'] ?? 0)) / $unit));
+            foreach (self::TIMES as $i => $time) {
+                $want[148 + $i] = $time;
+                if ($power > 0) {
+                    $want[154 + $i] = $power;
+                }
+            }
+        }
+        for ($i = 0; $i < 6; $i++) {
+            $soc = $neutral;
+            $charge = 0;
+            if ($i === $slot && $mode === 1) {
+                // einmal beim Eintritt, nicht nachführen
+                $st = $cap['state'];
+                $soc = (($st['mode'] ?? 0) === 1 && ($st['slot'] ?? -1) === $slot && isset($st['holdSoc']))
+                    ? (int)$st['holdSoc'] : max($neutral, min(100, (int)$cap['soc']));
+            } elseif ($i === $slot && $mode === 2) {
+                $max = (int)($req['socMax'] ?? 0);
+                $soc = $max > 0 ? min(100, $max) : 100;
+                $charge = 1;
+            }
+            $want[166 + $i] = $soc;
+            $want[172 + $i] = ($cur[172 + $i] & ~1) | $charge;
+        }
+        if ($mode === 2) {
+            $amp = max(1, min(self::CURRENT_MAX_A, (int)round((int)$req['watts'] / $cap['volt'])));
+            if (abs($amp - $cur[128]) > self::CURRENT_STEP_A) {
+                $want[128] = $amp;
+            }
+        }
+        if ($setup) {
+            $want[130] = 1;
+            $want[146] = $cur[146] | 0x00FF;
+        } elseif ($mode === 2) {
+            $want[130] = 1;
+        }
+        return $want;
+    }
+
+    private static function steps(array $want, array $cur): array
+    {
+        $steps = [];
+        foreach ($want as $reg => $value) {
+            if ($cur[$reg] !== $value) {
+                $steps[] = ['fc' => 16, 'addr' => $reg, 'words' => [$value], 'afterUs' => self::$gapUs];
+            }
+        }
+        return $steps;
+    }
+
+    public function plan(array $req, array $cap, int $last): array
+    {
+        $want = $this->desired($req, $cap);
+        $old = $cap['state'];
+        $mode = (int)$req['mode'];
+        $state = [
+            'backup'  => $old['backup'] ?? $cap['regs'],   // Stand VOR dem ersten Schreiben
+            'setup'   => true,
+            'mode'    => $mode,
+            'slot'    => $cap['slot'],
+            'socMin'  => (int)($req['socMin'] ?? 0),
+        ];
+        if ($mode === 1) {
+            $state['holdSoc'] = $want[166 + $cap['slot']];
+        }
+        // Vor dem Schreiben merken: auch nach einem halb gelungenen Schreiben sind Sicherung und Fenster bekannt.
+        $this->hub->SetDeyeTouState((string)json_encode($state));
+        return ['steps' => self::steps($want, $cap['regs'])];
+    }
+
+    public function readback($mb, array $req, array $cap): ?array
+    {
+        $regs = $this->readBlock($mb);
+        return $regs === null ? null : ['regs' => $regs, 'status' => $regs[146] & 1];
+    }
+
+    public function verify(array $back, array $req, array $cap): string
+    {
+        foreach ($this->desired($req, $cap) as $reg => $value) {
+            if ($back['regs'][$reg] !== $value) {
+                return IHUB_Text::t('device acknowledged, but stored %s instead of %s (register %s)', $back['regs'][$reg], $value, $reg);
+            }
+        }
+        return '';
+    }
+
+    public function readbackWaitUs(): int
+    {
+        return self::$readbackUs;
+    }
+
+    public function retryPauseUs(): int
+    {
+        return self::$retryPauseUs;
+    }
+
+    public function isActive(int $status): bool
+    {
+        return $status === 1;
+    }
+
+    public function effectiveFailsafeSec(array $req): int
+    {
+        return self::DECLARED_FAILSAFE_S;
+    }
+
+    /**
+     * Langsamer Zyklus bei eingeschalteter Option: einmal einrichten; nach einem Fensterwechsel ohne neuen Befehl das alte Fenster
+     * neutral setzen (sonst lädt es am nächsten Tag wieder). false = Schreiben versucht und gescheitert ($err).
+     */
+    public function maintain($mb, array $cap, &$err): bool
+    {
+        $err = '';
+        $st = $this->state();
+        if (!empty($st['setup'])) {
+            if (($st['mode'] ?? 0) === 0) {
+                return true;
+            }
+            $clock = $mb->readHolding(63, 1);
+            if ($clock === null || intdiv($mb->u16($clock, 0) & 0xFF, 4) === ($st['slot'] ?? -1)) {
+                return true;
+            }
+        }
+        $req = ['mode' => 0, 'watts' => 0, 'gridCharge' => 0, 'socMin' => (int)($st['socMin'] ?? $this->hub->GetVarInt('ctl_rc_soc_min')), 'socMax' => 0, 'failsafeSec' => 0, 'ext' => []];
+        return IHUB_RemoteControl::apply($this, $mb, $req, $cap, 0, $err);
+    }
+
+    /** Option ausgeschaltet: den gesicherten Zeitplan zurückschreiben (nur Abweichungen). true = erledigt, Zustand gelöscht. */
+    public function restore($mb, &$err): bool
+    {
+        $err = '';
+        $st = $this->state();
+        if (empty($st['backup'])) {
+            $this->hub->SetDeyeTouState('');
+            return true;
+        }
+        $backup = $st['backup'];   // nach JSON: Schlüssel wieder Zahlen
+        $cur = $this->readBlock($mb);
+        if ($cur === null) {
+            $err = IHUB_Text::t('Deye time of use: the settings could not be read, nothing was written.');
+            return false;
+        }
+        $want = [];
+        foreach (array_merge(range(172, 177), range(166, 171), range(148, 159), [128, 130, 146]) as $reg) {
+            if (isset($backup[$reg])) {
+                $want[$reg] = (int)$backup[$reg];
+            }
+        }
+        foreach (self::steps($want, $cur) as $s) {
+            if (!$mb->writeMultiple($s['addr'], $s['words'])) {
+                $err = $mb->lastError !== '' ? $mb->lastError : IHUB_Text::t('write failed');
+                return false;
+            }
+            IHUB_RemoteControl::wait($s['afterUs']);
+        }
+        $this->hub->SetDeyeTouState('');
+        return true;
+    }
+}

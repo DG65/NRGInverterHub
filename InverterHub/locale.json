@@ -1050,7 +1050,21 @@
       "Refused commands (count)": "Abgelehnte Befehle (Anzahl)",
       "Counts the write commands that were refused because of the control authority, since the variable was created": "Zählt die Schreibbefehle, die wegen der Steuerhoheit abgelehnt wurden, seit die Variable angelegt wurde",
       "Last refused command": "Letzter abgelehnter Befehl",
-      "Time of the last write command that was refused because of the control authority": "Zeitpunkt des letzten Schreibbefehls, der wegen der Steuerhoheit abgelehnt wurde"
+      "Time of the last write command that was refused because of the control authority": "Zeitpunkt des letzten Schreibbefehls, der wegen der Steuerhoheit abgelehnt wurde",
+      "Deye time of use: the device did not answer.": "Deye-Zeitfenster: Das Gerät hat nicht geantwortet.",
+      "Deye time of use: only three-phase hybrid inverters are supported (register 0).": "Deye-Zeitfenster: Nur dreiphasige Hybrid-Wechselrichter werden unterstützt (Register 0).",
+      "Deye time of use: mode %s is not offered (0 automatic, 1 hold, 2 grid charging).": "Deye-Zeitfenster: Modus %s wird nicht angeboten (0 Automatik, 1 Halten, 2 Netzladen).",
+      "Deye time of use: the settings could not be read, nothing was written.": "Deye-Zeitfenster: Die Einstellungen waren nicht lesbar, es wurde nichts geschrieben.",
+      "Deye time of use: the inverter runs the battery by voltage (register 111). Set it to capacity (SOC) on the device.": "Deye-Zeitfenster: Der Wechselrichter führt die Batterie nach Spannung (Register 111). Bitte am Gerät auf Kapazität (SOC) stellen.",
+      "Deye time of use: the device clock is invalid.": "Deye-Zeitfenster: Die Geräteuhr ist ungültig.",
+      "Deye time of use: the time windows were changed on the device. Switch the option off and on again to set them up.": "Deye-Zeitfenster: Die Zeitfenster wurden am Gerät geändert. Option aus- und wieder einschalten, um sie neu einzurichten.",
+      "Deye time of use: only charging is possible, the power must be positive.": "Deye-Zeitfenster: Nur Laden ist möglich, die Leistung muss positiv sein.",
+      "Deye time of use: the battery voltage is unknown, the charge current cannot be calculated.": "Deye-Zeitfenster: Die Batteriespannung ist unbekannt, der Ladestrom lässt sich nicht berechnen.",
+      "Deye time of use: the previous schedule could not be restored: %s": "Deye-Zeitfenster: Der bisherige Zeitplan konnte nicht wiederhergestellt werden: %s",
+      "Remote control: discharging possible": "Fernsteuerung: Entladen möglich",
+      "false = grid charging only (time of use), no discharge or feed-in setpoint": "false = nur Netzladen (Zeitfenster), keine Vorgabe zum Entladen oder Einspeisen",
+      "Let the EMS manage the time windows (only for devices without remote mode; untested)": "Zeitfenster durch das EMS verwalten (nur für Geräte ohne Fernmodus; ungetestet)",
+      "This overwrites your time of use schedule with six fixed windows of 4 hours. The previous schedule is saved and restored when you switch this off again. There is no failsafe: if Symcon stops while grid charging is set, the inverter repeats it every day in that window.": "Damit wird dein Zeitplan durch sechs feste Fenster zu je 4 Stunden ersetzt. Der bisherige Zeitplan wird gesichert und beim Ausschalten zurückgeschrieben. Es gibt keinen Totmann: Fällt Symcon aus, während Netzladen gesetzt ist, wiederholt der Wechselrichter das täglich in diesem Fenster."
     },
     "en": {}
   }

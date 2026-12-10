@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.99.0 (2026-12-10)
+
+- **Deye ohne Fernmodus: Steuerung über die Zeitfenster (ungetestet, ab Werk aus).** Für dreiphasige Geräte, die die Register 1100 ff. nicht haben, kann das Energiemanagement Netzladen und Halten über die sechs Zeitfenster steuern. Dafür bei „Steuerung“ die Option „Zeitfenster durch das EMS verwalten“ einschalten. Dein Zeitplan wird dabei durch sechs Fenster zu je 4 Stunden ersetzt, vorher gesichert und beim Ausschalten zurückgeschrieben. Geschrieben wird nur, was sich ändert (die Register liegen dauerhaft im Gerät).
+- **Grenzen:** nur Laden aus dem Netz und Halten, kein gezieltes Entladen oder Einspeisen. Es gibt keinen Totmann: Fällt Symcon aus, während Netzladen gesetzt ist, wiederholt der Wechselrichter das täglich in diesem Fenster. Die Batterie muss am Gerät nach Kapazität (SOC) geführt sein. Nur nach Herstellerdokument gebaut, an keinem Gerät geprüft.
+- **Deye:** Fehlt Register 1100 (Ausnahme), meldet das Modul jetzt „nicht verfügbar“ statt „keine Antwort“.
+- **Vertrag `IHUB_GetFunctions` 1.11 → 1.12 (additiv):** `remoteControl.dischargeID` (Variable `rc_discharge`, fehlt = Entladen möglich), `failsafeMode` `tou_window` beim Zeitfensterweg.
+
 ## 0.98.1 (2026-12-09)
 
 - **RCT Power: Werte des zweiten Batterieturms erst ab zwei Türmen.** Mit nur einem Turm liefert das Gerät für Turm 2 Scheinwerte (gemeldet: 399,9 V und SoC 95 %). Die fünf Variablen von Turm 2 (Spannung, Strom, Leistung, SoC, Gesundheitszustand) werden jetzt erst angelegt und beschrieben, wenn das Gerät mindestens zwei Türme meldet. Bereits vorhandene Variablen werden nicht gelöscht; bei einem Turm bleiben sie auf dem letzten Stand stehen und können von Hand ausgeblendet werden. Rückmeldung: daniel81w1 (Forum), bei dem zwei Türme laufen und Anzahl sowie Vorzeichen passen.

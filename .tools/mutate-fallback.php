@@ -39,7 +39,7 @@ $X = [
     [$M, [["        \$this->SetVarInt('fb_until', \$until);\n", ""]], 'fb_until wird nicht gesetzt'],
     [$M, [["        \$this->SetVarBool('fb_active', true);\n", ""]], 'fb_active wird nicht gesetzt'],
     [$M, [["        \$this->FallbackTick();\n        \$held = \$this->LockEnter(self::LOCK_WAIT_READ_MS);", "        \$held = \$this->LockEnter(self::LOCK_WAIT_READ_MS);"]], 'Lesezyklus beendet Abgelaufenes nicht'],
-    [$M, [["'contractVersion'  => '1.11',", "'contractVersion'  => '1.10',"]], 'Vertragsversion nicht erhöht'],
+    [$M, [["'contractVersion'  => '1.12',", "'contractVersion'  => '1.10',"]], 'Vertragsversion nicht erhöht'],
     [$M, [["'controlAuthority' => \$this->EffectiveAuthority(),", "'controlAuthority' => \$this->ReadPropertyString('ControlAuthority'),"]], 'Vertrag meldet die eingestellte statt der wirksamen Steuerhoheit'],
     [$M, [["array_merge(IHUB_WriteDiag::vars(), IHUB_Fallback::vars())", "IHUB_WriteDiag::vars()"]], 'Rückfall-Variablen werden nicht angelegt'],
     [$M, [["\$this->RegisterPropertyInteger('FallbackMaxHours', IHUB_Fallback::DEFAULT_MAX_HOURS);", ""]], 'Eigenschaft FallbackMaxHours fehlt'],

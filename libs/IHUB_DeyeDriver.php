@@ -71,6 +71,7 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
             ]],
             'GroupControl' => ['caption' => 'Control', 'vars' => array_merge([
                 ['ctl_onoff', 'Inverter on/off', 'B', '~Switch', false, 'control', 'RW 80'],
+                ['rc_discharge', 'Remote control: discharging possible', 'B', '~Switch', false, 'device', 'false = grid charging only (time of use), no discharge or feed-in setpoint'],
             ], IHUB_RemoteControl::vars())],
         ];
     }
@@ -171,8 +172,9 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
     public function readSlow($mb, $hub)
     {
         if ($hub->GetPropBool('GroupControl')) {
-            IHUB_RemoteControl::refresh(new IHUB_RemoteDeye(), $mb, $hub);   // Fernsteuerung 1100 ff.: Fähigkeit und Kennzeichnung
+            $this->refreshRemote($mb, $hub);
         }
+        $this->maintainTou($mb, $hub);
         if (!$hub->GetPropBool('GroupEnergy')) {
             return;
         }
@@ -196,6 +198,69 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
         }
     }
 
+    // Fernmodus 1100, wenn das Gerät ihn hat; sonst, nur mit der Option "Zeitfenster durch EMS verwalten", die Zeitfenster.
+    private function remoteAdapter($mb, $hub): IHUB_RemoteAdapter
+    {
+        $known = $hub->GetVarInt('rc_version');
+        if (!$hub->GetPropBool('DeyeTouManage')) {
+            if ($known === IHUB_RemoteDeyeTou::VERSION) {
+                $hub->SetVarInt('rc_version', 0);   // nie mit der Zeitfenster-Fähigkeit nach 1100 schreiben
+            }
+            return new IHUB_RemoteDeye();
+        }
+        if ($known === 1) {
+            return new IHUB_RemoteDeye();
+        }
+        if ($known !== IHUB_RemoteDeyeTou::VERSION) {
+            $cap = (new IHUB_RemoteDeye())->capability($mb);
+            if ($cap === null || !empty($cap['available'])) {
+                return new IHUB_RemoteDeye();   // keine Antwort: nicht auf die Zeitfenster ausweichen
+            }
+        }
+        return new IHUB_RemoteDeyeTou($hub);
+    }
+
+    private function refreshRemote($mb, $hub): void
+    {
+        $adapter = new IHUB_RemoteDeye();
+        $cap = $adapter->capability($mb);
+        if ($cap === null) {
+            return;
+        }
+        if (empty($cap['available']) && $hub->GetPropBool('DeyeTouManage')) {
+            $adapter = new IHUB_RemoteDeyeTou($hub);
+            $cap = $adapter->capability($mb);
+        }
+        IHUB_RemoteControl::refresh($adapter, $mb, $hub, $cap, false);
+        $hub->SetVarBool('rc_discharge', !($adapter instanceof IHUB_RemoteDeyeTou));
+    }
+
+    // Zeitfenster pflegen oder, nach dem Ausschalten, den gesicherten Zeitplan zurückschreiben. Nur mit Steuerhoheit.
+    private function maintainTou($mb, $hub): void
+    {
+        $on = $hub->GetPropBool('DeyeTouManage') && $hub->GetPropBool('GroupControl');
+        if (!$on && $hub->GetDeyeTouState() === '') {
+            return;
+        }
+        if (!$hub->CanWrite()) {
+            return;
+        }
+        $tou = new IHUB_RemoteDeyeTou($hub);
+        if (!$on) {
+            if (!$tou->restore($mb, $err)) {
+                $hub->WarnUser(IHUB_Text::t('Deye time of use: the previous schedule could not be restored: %s', $err));
+            }
+            return;
+        }
+        if ($hub->GetVarInt('rc_version') !== IHUB_RemoteDeyeTou::VERSION) {
+            return;
+        }
+        $cap = IHUB_RemoteControl::knownCapability($hub);
+        if (!$tou->maintain($mb, $cap, $err)) {
+            $hub->WarnUser(IHUB_Text::t('Remote control could not be applied: %s', $err));
+        }
+    }
+
     public function readDeviceInfo($mb, $hub)
     {
         // Kein separates Geräteinfo-Register in der ersten Ausbaustufe gelesen.
@@ -203,7 +268,7 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
 
     public function writeControl($mb, $hub, $ident, $value)
     {
-        if (strpos($ident, 'ctl_rc_') === 0 && IHUB_RemoteControl::control(new IHUB_RemoteDeye(), $mb, $hub, $ident, $value)) {
+        if (strpos($ident, 'ctl_rc_') === 0 && IHUB_RemoteControl::control($this->remoteAdapter($mb, $hub), $mb, $hub, $ident, $value)) {
             return;
         }
         if ($ident === 'ctl_onoff') {
