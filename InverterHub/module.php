@@ -2176,16 +2176,15 @@ This KOSTAL HTTP API does not provide a battery temperature, so it is not read i
     // Schema der Anfrage: von MeterHub am Referenzmodul SymconBC/EM24-DIN verifiziert.
     public function ForwardToGateway(string $dataId, int $function, int $address, int $quantity, string $data)
     {
-        // 'Data' kann rohe gepackte Registerbytes enthalten (z. B. beim
-        // Schreibpfad) - die sind meist kein gültiges UTF-8 (z. B. 0xFFFF),
-        // json_encode() scheitert dabei STUMM (liefert false statt Warnung/
-        // Exception). Ohne Base64 würde so ein Wert lautlos NICHT verschickt.
-        $json = json_encode([
+        // Das ModBus-Gateway erwartet die Registerbytes als Latin-1-Zeichen im JSON (IPSModule-Datenfluss, wie
+        // utf8_encode). Rohbytes scheitern stumm an json_encode(); Base64 schrieb das Gateway als Text in die
+        // Register (0 wurde 0x4141, Forum boni127 12.12.2026). Die Bruecke reicht das JSON unveraendert durch.
+$json = json_encode([
             'DataID'   => $dataId,
             'Function' => $function,
             'Address'  => $address,
             'Quantity' => $quantity,
-            'Data'     => base64_encode($data),
+            'Data'     => mb_convert_encoding($data, 'UTF-8', 'ISO-8859-1'),
         ]);
         if ($json === false) {
             $this->SetBuffer('GatewayError', 'encode_failed');

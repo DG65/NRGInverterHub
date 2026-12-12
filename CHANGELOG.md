@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.99.2 (2026-12-12)
+
+- **Wichtig: Schreiben über das ModBus Gateway schrieb falsche Werte.** Statt der Registerwerte kam der Anfang ihres Base64-Textes im Gerät an (aus 0 wurde 16705). Betroffen war jeder Schreibzugriff jedes Herstellers über den Verbindungsweg „ModBus Gateway (Symcon)“, das Lesen nicht und der direkte Weg über Modbus TCP nicht. Wer über das Gateway gesteuert hat, prüft bitte die Einstellungen am Wechselrichter.
+- Die Korrektur ist noch an keinem Gerät bestätigt. Deye mit Zeitfenstern: nach dem Update die Option einmal ausschalten (der gesicherte Zeitplan wird zurückgeschrieben), fünf bis sechs Minuten warten, wieder einschalten.
+- Rückmeldung: boni127 (Forum).
+
 ## 0.99.1 (2026-12-12)
 
 - **Deye Zeitfenster: Gerätetyp 0x0005 wird erkannt.** Ein dreiphasiger Niedervolt-Deye meldet in Register 0 nicht 0x0500, sondern 0x0005. Bisher wurde der Zeitfensterweg dort nicht angeboten, und es passierte nichts. 0x0006 gilt entsprechend als Hochvolt (nicht am Gerät belegt).

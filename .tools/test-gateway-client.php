@@ -48,8 +48,8 @@ $mod->nextResponse = "\x06\x00";
 if ($client->writeSingle(10, 5) !== true) { echo "FAIL writeSingle\n"; $fails++; } else { echo "OK writeSingle\n"; }
 
 // Test 5+6: reale ForwardToGateway()-Logik aus module.php gegen eine simulierte Brücke.
-// Rohbytes (0xFFFF) muessen in BEIDE Richtungen heil bleiben (Anfrage- und Antwort-Data
-// laufen als Base64 ueber die Instanzgrenze; json_encode() scheitert bei ungueltigem
+// Rohbytes (0xFFFF) muessen in BEIDE Richtungen heil bleiben (Anfrage-Data geht als UTF-8
+// (Latin-1-Bytes) ans Gateway, die Antwort als Base64 zurueck; json_encode() scheitert bei ungueltigem
 // UTF-8 sonst STUMM - MeterHub-Fund 18.09.2026).
 if (!preg_match('/public function ForwardToGateway\(.*?\n    \}\n/s', $src, $fm)) {
     echo "FAIL ForwardToGateway() nicht gefunden\n"; $fails++;
@@ -69,8 +69,15 @@ if (!preg_match('/public function ForwardToGateway\(.*?\n    \}\n/s', $src, $fm)
     $result = $s->ForwardToGateway('{DATAID}', 6, 10, 1, pack('n', 0xFFFF));
     $sent = json_decode((string)$GLOBALS['bridgeSeen'], true);
     if ($result !== pack('n', 0xFFFF) . "\x80\xFE") { echo "FAIL ugly-value: Antwort nicht unversehrt\n"; $fails++; }
-    elseif ($sent === null || base64_decode($sent['Data']) !== pack('n', 0xFFFF)) { echo "FAIL ugly-value: Anfrage-Data nicht unversehrt\n"; $fails++; }
+    elseif ($sent === null || mb_convert_encoding($sent['Data'], 'ISO-8859-1', 'UTF-8') !== pack('n', 0xFFFF)) { echo "FAIL ugly-value: Anfrage-Data nicht unversehrt\n"; $fails++; }
     else { echo "OK ugly-value (0xFFFF hin und zurueck ueber die Bruecke)\n"; }
+
+    // 5b: genau die Bytes, die das Gateway ins Register schreibt (kein Base64, kein Hex)
+    foreach ([0, 10, 100, 400, 2000, 0x0080, 0xFF9C, 0xFFFF] as $v) {
+        $s->ForwardToGateway('{DATAID}', 16, 10, 1, pack('n', $v));
+        $sent = json_decode((string)$GLOBALS['bridgeSeen'], true);
+        if (mb_convert_encoding((string)($sent['Data'] ?? ''), 'ISO-8859-1', 'UTF-8') !== pack('n', $v)) { echo "FAIL Gateway-Nutzlast $v\n"; $fails++; } else { echo "OK Gateway-Nutzlast $v\n"; }
+    }
 
     // 6: Fehlergruende der Bruecke landen im Buffer, Rueckgabe false
     foreach (['not_connected', 'parent_inactive', 'no_response'] as $err) {
