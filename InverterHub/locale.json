@@ -1063,6 +1063,13 @@
       "Deye time of use: the previous schedule could not be restored: %s": "Deye-Zeitfenster: Der bisherige Zeitplan konnte nicht wiederhergestellt werden: %s",
       "Remote control: discharging possible": "Fernsteuerung: Entladen möglich",
       "false = grid charging only (time of use), no discharge or feed-in setpoint": "false = nur Netzladen (Zeitfenster), keine Vorgabe zum Entladen oder Einspeisen",
+      "Dry run: send nothing, only write the commands to the message log": "Probelauf: nichts senden, Befehle nur in die Meldungen schreiben",
+      "Deye dry run, not sent: function 16, register %s = %s (device now %s)": "Deye Probelauf, nicht gesendet: Funktion 16, Register %s = %s (im Gerät jetzt %s)",
+      "Deye dry run, not sent: function 6, register %s = %s": "Deye Probelauf, nicht gesendet: Funktion 6, Register %s = %s",
+      "Deye dry run: nothing to send, the device already matches.": "Deye Probelauf: nichts zu senden, das Gerät passt bereits.",
+      "Deye dry run for %s: %s command(s)": "Deye Probelauf für %s: %s Befehl(e)",
+      "mode %s": "Modus %s",
+      "restoring the previous schedule": "das Zurückschreiben des bisherigen Zeitplans",
       "Let the EMS manage the time windows (only for devices without remote mode; untested)": "Zeitfenster durch das EMS verwalten (nur für Geräte ohne Fernmodus; ungetestet)",
       "This overwrites your time of use schedule with six fixed windows of 4 hours. The previous schedule is saved and restored when you switch this off again. There is no failsafe: if Symcon stops while grid charging is set, the inverter repeats it every day in that window.": "Damit wird dein Zeitplan durch sechs feste Fenster zu je 4 Stunden ersetzt. Der bisherige Zeitplan wird gesichert und beim Ausschalten zurückgeschrieben. Es gibt keinen Totmann: Fällt Symcon aus, während Netzladen gesetzt ist, wiederholt der Wechselrichter das täglich in diesem Fenster."
     },

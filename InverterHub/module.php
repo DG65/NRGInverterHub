@@ -164,6 +164,7 @@ class InverterHub extends IPSModule
         // Deye ohne Fernmodus: Steuerung über die sechs Zeitfenster. Ab Werk aus, weil der Zeitplan des Nutzers überschrieben wird.
         $this->RegisterPropertyBoolean('DeyeTouManage', false);
         $this->RegisterAttributeString('DeyeTouState', '');
+        $this->RegisterPropertyBoolean('DeyeTouDryRun', false);
         $this->RegisterAttributeString('FallbackLog', '');
         // Architektur-Entscheidung (Dietmar, 29.08.2026): InverterHub ist REINE
         // Kommunikationsschicht. Jede Steuerungs-POLITIK - Heartbeat/Reassert
@@ -1308,6 +1309,11 @@ class InverterHub extends IPSModule
                     $groupItems[] = [
                         'type'    => 'Label',
                         'caption' => 'This overwrites your time of use schedule with six fixed windows of 4 hours. The previous schedule is saved and restored when you switch this off again. There is no failsafe: if Symcon stops while grid charging is set, the inverter repeats it every day in that window.',
+                    ];
+                    $groupItems[] = [
+                        'type'    => 'CheckBox',
+                        'name'    => 'DeyeTouDryRun',
+                        'caption' => 'Dry run: send nothing, only write the commands to the message log',
                     ];
                 }
                 // Live bestaetigt (26.07.2026): Register ctl_ems_mode/ctl_ems_power
@@ -3162,6 +3168,19 @@ $json = json_encode([
     public function SetDeyeTouState(string $json): void
     {
         $this->WriteAttributeString('DeyeTouState', $json);
+    }
+
+    // Probelauf Deye: jede Zeile als eigene Meldung, dieselbe Liste nicht wiederholen.
+    public function LogDryRun(array $lines): void
+    {
+        $hash = md5(implode("\n", $lines));
+        if ($this->GetBuffer('DryRunLast') === $hash) {
+            return;
+        }
+        $this->SetBuffer('DryRunLast', $hash);
+        foreach ($lines as $line) {
+            $this->LogMessage($line, KL_MESSAGE);
+        }
     }
 
     public function GetPropBool(string $name)

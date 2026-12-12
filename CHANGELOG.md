@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.99.3 (2026-12-13)
+
+- **Deye: Probelauf.** Neuer Schalter bei „Steuerung“: „Probelauf: nichts senden, Befehle nur in die Meldungen schreiben“. Das Modul liest wie sonst, sendet aber keinen Schreibbefehl; jeder geplante Befehl steht mit Funktion, Register, neuem und bisherigem Wert in den Meldungen. Gilt für die Zeitfenster (auch das Zurückschreiben des gesicherten Zeitplans) und für Ein/Aus. Dieselbe Liste wird nicht wiederholt. Das Energiemanagement erfährt vom Probelauf nichts.
+- Wunsch: boni127 (Forum).
+
 ## 0.99.2 (2026-12-12)
 
 - **Wichtig: Schreiben über das ModBus Gateway schrieb falsche Werte.** Statt der Registerwerte kam der Anfang ihres Base64-Textes im Gerät an (aus 0 wurde 16705). Betroffen war jeder Schreibzugriff jedes Herstellers über den Verbindungsweg „ModBus Gateway (Symcon)“, das Lesen nicht und der direkte Weg über Modbus TCP nicht. Wer über das Gateway gesteuert hat, prüft bitte die Einstellungen am Wechselrichter.

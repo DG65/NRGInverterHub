@@ -276,6 +276,10 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
         }
         if ($ident === 'ctl_onoff') {
             $val = (bool)$value ? 1 : 0;
+            if ($hub->GetPropBool('DeyeTouDryRun')) {
+                $hub->LogDryRun([IHUB_Text::t('Deye dry run, not sent: function 6, register %s = %s', 80, $val)]);
+                return;
+            }
             if ($mb->writeSingle(80, $val)) {
                 $hub->SetVarBool('ctl_onoff', (bool)$value);
             }

@@ -12,6 +12,9 @@
 //   587 Batteriespannung (NV 0,01 V, HV 0,1 V)       588 SOC
 //
 // Diese Register liegen dauerhaft im Gerät (EEPROM): geschrieben wird nur, was vom gelesenen Stand abweicht, die Zeiten nur beim Einrichten.
+// Probelauf (seit 0.99.3, Wunsch boni127): liest wie sonst, sendet nichts, jeder geplante Befehl steht in den Meldungen. Zustand und
+// Sicherung bleiben dabei unverändert.
+//
 // Register 178 (Sonderfunktionen) wird nie beschrieben. Es gibt keinen Totmann: fällt Symcon aus, bleibt ein gesetztes Netzladen stehen und
 // wirkt jeden Tag im selben Fenster.
 // ---------------------------------------------------------------------------
@@ -126,8 +129,27 @@ class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
         $cap['slot'] = $hour <= 23 ? intdiv($hour, 4) : -1;
         $cap['volt'] = $mb->u16($bat, 0) / ($cap['type'] === self::TYPE_HV ? 10 : 100);
         $cap['soc'] = $mb->u16($bat, 1);
-        $cap['state'] = $this->state();
+        $cap['state'] = $this->dryRun() ? [] : $this->state();   // Probelauf: wie beim ersten Einrichten
         return $cap;
+    }
+
+    private function dryRun(): bool
+    {
+        return (bool)$this->hub->GetPropBool('DeyeTouDryRun');
+    }
+
+    /** Geplante Befehle melden statt senden; nur wenn sich die Liste gegenüber der letzten Meldung ändert. */
+    private function report(array $steps, array $cur, string $what): void
+    {
+        $lines = [];
+        foreach ($steps as $s) {
+            $lines[] = IHUB_Text::t('Deye dry run, not sent: function 16, register %s = %s (device now %s)', $s['addr'], $s['words'][0], $cur[$s['addr']]);
+        }
+        if ($lines === []) {
+            $lines[] = IHUB_Text::t('Deye dry run: nothing to send, the device already matches.');
+        }
+        array_unshift($lines, IHUB_Text::t('Deye dry run for %s: %s command(s)', $what, count($steps)));
+        $this->hub->LogDryRun($lines);
     }
 
     private function state(): array
@@ -254,6 +276,10 @@ class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
         if ($mode === 1) {
             $state['holdSoc'] = $want[166 + $cap['slot']];
         }
+        if ($this->dryRun()) {
+            $this->report(self::steps($want, $cap['regs']), $cap['regs'], IHUB_Text::t('mode %s', $mode));
+            return ['steps' => []];
+        }
         // Vor dem Schreiben merken: auch nach einem halb gelungenen Schreiben sind Sicherung und Fenster bekannt.
         $this->hub->SetDeyeTouState((string)json_encode($state));
         return ['steps' => self::steps($want, $cap['regs'])];
@@ -303,6 +329,12 @@ class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
     {
         $err = '';
         $st = $this->state();
+        if ($this->dryRun()) {
+            if ((int)$this->hub->GetVarInt('ctl_rc_mode') !== 0) {
+                return true;   // der Befehl des EMS wurde beim Setzen gemeldet
+            }
+            $st = [];
+        }
         if (!empty($st['setup'])) {
             if (($st['mode'] ?? 0) === 0) {
                 return true;
@@ -336,6 +368,10 @@ class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
             if (isset($backup[$reg])) {
                 $want[$reg] = (int)$backup[$reg];
             }
+        }
+        if ($this->dryRun()) {
+            $this->report(self::steps($want, $cur), $cur, IHUB_Text::t('restoring the previous schedule'));
+            return true;   // Sicherung bleibt
         }
         foreach (self::steps($want, $cur) as $s) {
             if (!$mb->writeMultiple($s['addr'], $s['words'])) {

@@ -29,7 +29,9 @@ class SimTou extends RefMb
 }
 class TouHub
 {
-    public $state = ''; public $vars = [];
+    public $state = ''; public $vars = []; public $dry = false; public $log = [];
+    public function GetPropBool($n) { return $n === 'DeyeTouDryRun' && $this->dry; }
+    public function LogDryRun(array $l): void { $this->log = $l; }
     public function GetDeyeTouState(): string { return $this->state; }
     public function SetDeyeTouState(string $s): void { $this->state = $s; }
     public function GetVarInt($i) { return $this->vars[$i] ?? 0; }
@@ -51,6 +53,16 @@ foreach ([0, 0x0003, 0x0200, 0x0300, 0x0800] as $raw) {
 $mbx = new SimTou(); $mbx->put(0, 0x0005); $hx = new TouHub();
 [$d, $e] = send(new IHUB_RemoteDeyeTou($hx), $mbx, 2, 5120);
 ok($d && $mbx->get(174) === 3 && $mbx->get(128) === 100, "Typ 0x0005: Netzladen wie 0x0500 (NV-Spannung) $e");
+
+// Probelauf: nichts senden, Befehle melden, Zustand und Sicherung unberührt (auch mit altem, halb eingerichtetem Zustand)
+$mbd = new SimTou(); $hd = new TouHub(); $hd->dry = true; $ad = new IHUB_RemoteDeyeTou($hd);
+$hd->state = $old = (string)json_encode(['setup' => true, 'mode' => 0, 'slot' => 2, 'backup' => [148 => 2305, 166 => 33]]);
+$regsBefore = $mbd->regs[3];
+[$d, $e] = send($ad, $mbd, 2, 5120);
+ok($d && $mbd->writes === [] && $mbd->regs[3] === $regsBefore && $hd->state === $old, "Probelauf sendet nichts $e");
+ok(count(preg_grep('/register 174 = 3 /', $hd->log)) === 1 && count(preg_grep('/register 148 = 0 /', $hd->log)) === 1, 'Probelauf meldet Register und Wert');
+$hd->log = [];
+ok($ad->restore($mbd, $e) && $mbd->writes === [] && $hd->state === $old && count(preg_grep('/register 148 = 2305 /', $hd->log)) === 1, 'Probelauf Zurückschreiben nur gemeldet, Sicherung bleibt');
 
 $mb = new SimTou(); $before = $mb->regs[3]; $hub = new TouHub(); $a = new IHUB_RemoteDeyeTou($hub);
 [$d, $e] = send($a, $mb, 0);
