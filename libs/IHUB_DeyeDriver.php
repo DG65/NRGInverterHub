@@ -230,6 +230,9 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
         if (empty($cap['available']) && $hub->GetPropBool('DeyeTouManage')) {
             $adapter = new IHUB_RemoteDeyeTou($hub);
             $cap = $adapter->capability($mb);
+            if ($cap !== null && empty($cap['available'])) {
+                $hub->WarnOnce('DeyeTouType', $adapter->capabilityError($cap));   // nicht still ablehnen
+            }
         }
         IHUB_RemoteControl::refresh($adapter, $mb, $hub, $cap, false);
         $hub->SetVarBool('rc_discharge', !($adapter instanceof IHUB_RemoteDeyeTou));

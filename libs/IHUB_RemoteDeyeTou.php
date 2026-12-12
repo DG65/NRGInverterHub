@@ -5,7 +5,7 @@
 // Nur wenn der Nutzer "Zeitfenster durch EMS verwalten" einschaltet (er verliert damit seinen eigenen Zeitplan; er wird gesichert und beim
 // Ausschalten zurückgeschrieben). UNGETESTET: nur nach Deye MODBUS-RTU 3P V104.1/V105.4 gebaut (rc_tested = false).
 //
-//   0 Gerätetyp (0x0500 NV / 0x0600 HV dreiphasig)   62-64 Geräteuhr (Stunde = Low-Byte von 63)
+//   0 Gerätetyp (NV 0x0500, HV 0x0600; am Gerät auch 0x0005, gemeldet 12.12.2026) 62-64 Geräteuhr (Stunde = Low-Byte von 63)
 //   111 Batterie nach Spannung 0 / Kapazität 1       117 Low-Batt-SOC     128 Netzladestrom A     130 Netzladen frei
 //   146 TOU: Bit0 an, Bit1-7 Wochentage              148-153 Zeiten HHMM  154-159 Leistung (NV 1 W, HV 10 W)
 //   166-171 SOC je Fenster                           172-177 Bit0 Netzladen (übrige Bits bleiben)
@@ -52,15 +52,23 @@ class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
         ];
     }
 
+    /** Register 0: laut Dokument steht der Typ im oberen Byte, ein Gerät (LV 12 kW) meldet ihn als 0x0005. null = nicht dreiphasig. */
+    public static function deviceType(int $reg0): ?int
+    {
+        $code = ($reg0 & 0xFF00) !== 0 ? $reg0 >> 8 : $reg0;
+        return $code === 5 ? self::TYPE_LV : ($code === 6 ? self::TYPE_HV : null);
+    }
+
     public function capability($mb): ?array
     {
         $t = $mb->readHolding(0, 1);
         if ($t === null) {
             return null;
         }
-        $type = $mb->u16($t, 0) & 0xFF00;
-        if ($type !== self::TYPE_LV && $type !== self::TYPE_HV) {
-            return ['available' => false, 'version' => 0, 'status' => 0];
+        $raw = $mb->u16($t, 0);
+        $type = self::deviceType($raw);
+        if ($type === null) {
+            return ['available' => false, 'version' => 0, 'status' => 0, 'reg0' => $raw];
         }
         $rated = 0;
         $p = $mb->readHolding(20, 2);
@@ -79,7 +87,7 @@ class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
         if ($cap === null) {
             return IHUB_Text::t('Deye time of use: the device did not answer.');
         }
-        return $cap['available'] ? '' : IHUB_Text::t('Deye time of use: only three-phase hybrid inverters are supported (register 0).');
+        return $cap['available'] ? '' : IHUB_Text::t('Deye time of use: only three-phase hybrid inverters are supported (register 0 reads %s).', sprintf('0x%04X', (int)($cap['reg0'] ?? 0)));
     }
 
     private function readBlock($mb): ?array

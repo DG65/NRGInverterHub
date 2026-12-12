@@ -181,6 +181,7 @@ class RefHub
     public function GetVarInt(string $i) { return isset($this->vars[$i]) ? (int)$this->vars[$i][1] : (int)($this->seed[$i] ?? 0); }
     public function GetVarFloat(string $i) { return isset($this->vars[$i]) ? (float)$this->vars[$i][1] : (float)($this->seed[$i] ?? 0.0); }
     public function WarnUser(string $m) { $this->warn[] = $m; }
+    public function WarnOnce(string $k, string $m) { if (!in_array($m, $this->warn, true)) { $this->warn[] = $m; } }
     public function BlockLooksUnset(array $regs): bool { return $this->real->BlockLooksUnset($regs); }
     public function GetMeterUnitId() { return (int)($this->props['_meterUnit'] ?? 1); }
     public function GetKostalWordSwap() { return (bool)($this->props['_kostalSwap'] ?? false); }

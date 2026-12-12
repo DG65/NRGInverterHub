@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.99.1 (2026-12-12)
+
+- **Deye Zeitfenster: Gerätetyp 0x0005 wird erkannt.** Ein dreiphasiger Niedervolt-Deye meldet in Register 0 nicht 0x0500, sondern 0x0005. Bisher wurde der Zeitfensterweg dort nicht angeboten, und es passierte nichts. 0x0006 gilt entsprechend als Hochvolt (nicht am Gerät belegt).
+- **Keine stille Ablehnung mehr:** Passt der Gerätetyp nicht, steht jetzt eine Warnung mit dem gelesenen Wert in den Meldungen.
+- Rückmeldung: boni127 (Forum).
+
 ## 0.99.0 (2026-12-10)
 
 - **Deye ohne Fernmodus: Steuerung über die Zeitfenster (ungetestet, ab Werk aus).** Für dreiphasige Geräte, die die Register 1100 ff. nicht haben, kann das Energiemanagement Netzladen und Halten über die sechs Zeitfenster steuern. Dafür bei „Steuerung“ die Option „Zeitfenster durch das EMS verwalten“ einschalten. Dein Zeitplan wird dabei durch sechs Fenster zu je 4 Stunden ersetzt, vorher gesichert und beim Ausschalten zurückgeschrieben. Geschrieben wird nur, was sich ändert (die Register liegen dauerhaft im Gerät).

@@ -42,6 +42,16 @@ function send($a, $mb, int $mode, int $watts = 0, int $socMin = 0, int $socMax =
     return [$done, $err, array_column(array_slice($mb->writes, $n), 0)];
 }
 
+foreach ([0x0500 => 0x0500, 0x0005 => 0x0500, 0x0600 => 0x0600, 0x0601 => 0x0600, 0x0006 => 0x0600] as $raw => $type) {
+    ok(IHUB_RemoteDeyeTou::deviceType($raw) === $type, sprintf('Gerätetyp 0x%04X erkannt', $raw));
+}
+foreach ([0, 0x0003, 0x0200, 0x0300, 0x0800] as $raw) {
+    ok(IHUB_RemoteDeyeTou::deviceType($raw) === null, sprintf('Gerätetyp 0x%04X abgelehnt', $raw));
+}
+$mbx = new SimTou(); $mbx->put(0, 0x0005); $hx = new TouHub();
+[$d, $e] = send(new IHUB_RemoteDeyeTou($hx), $mbx, 2, 5120);
+ok($d && $mbx->get(174) === 3 && $mbx->get(128) === 100, "Typ 0x0005: Netzladen wie 0x0500 (NV-Spannung) $e");
+
 $mb = new SimTou(); $before = $mb->regs[3]; $hub = new TouHub(); $a = new IHUB_RemoteDeyeTou($hub);
 [$d, $e] = send($a, $mb, 0);
 ok($d, "Einrichten gelingt $e");

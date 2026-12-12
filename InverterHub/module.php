@@ -310,6 +310,16 @@ class InverterHub extends IPSModule
         }
     }
 
+    // Warnung nur einmal je Text und Modulstart (Aufrufer im langsamen Zyklus).
+    public function WarnOnce(string $key, string $message): void
+    {
+        if ($this->GetBuffer('Warned_' . $key) === $message) {
+            return;
+        }
+        $this->SetBuffer('Warned_' . $key, $message);
+        $this->LogMessage($message, KL_WARNING);
+    }
+
     public function BlockLooksUnset(array $regs): bool
     {
         $n = count($regs);

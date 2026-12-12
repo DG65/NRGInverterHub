@@ -1052,7 +1052,7 @@
       "Last refused command": "Letzter abgelehnter Befehl",
       "Time of the last write command that was refused because of the control authority": "Zeitpunkt des letzten Schreibbefehls, der wegen der Steuerhoheit abgelehnt wurde",
       "Deye time of use: the device did not answer.": "Deye-Zeitfenster: Das Gerät hat nicht geantwortet.",
-      "Deye time of use: only three-phase hybrid inverters are supported (register 0).": "Deye-Zeitfenster: Nur dreiphasige Hybrid-Wechselrichter werden unterstützt (Register 0).",
+      "Deye time of use: only three-phase hybrid inverters are supported (register 0 reads %s).": "Deye-Zeitfenster: Nur dreiphasige Hybrid-Wechselrichter werden unterstützt (Register 0 meldet %s).",
       "Deye time of use: mode %s is not offered (0 automatic, 1 hold, 2 grid charging).": "Deye-Zeitfenster: Modus %s wird nicht angeboten (0 Automatik, 1 Halten, 2 Netzladen).",
       "Deye time of use: the settings could not be read, nothing was written.": "Deye-Zeitfenster: Die Einstellungen waren nicht lesbar, es wurde nichts geschrieben.",
       "Deye time of use: the inverter runs the battery by voltage (register 111). Set it to capacity (SOC) on the device.": "Deye-Zeitfenster: Der Wechselrichter führt die Batterie nach Spannung (Register 111). Bitte am Gerät auf Kapazität (SOC) stellen.",
