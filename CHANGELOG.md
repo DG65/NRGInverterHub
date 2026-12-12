@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.98.2 (2026-12-12)
+
+- **Wichtig: Schreiben über das ModBus Gateway schrieb falsche Werte.** Statt der Registerwerte kam der Anfang ihres Base64-Textes im Gerät an (aus 0 wurde 16705). Betroffen war jeder Schreibzugriff jedes Herstellers über den Verbindungsweg „ModBus Gateway (Symcon)“, das Lesen nicht und der direkte Weg über Modbus TCP nicht. Wer über das Gateway gesteuert hat, prüft bitte die Einstellungen am Wechselrichter.
+- Die Korrektur ist noch an keinem Gerät bestätigt.
+- Rückmeldung: boni127 (Forum).
+
 ## 0.98.1 (2026-12-09)
 
 - **RCT Power: Werte des zweiten Batterieturms erst ab zwei Türmen.** Mit nur einem Turm liefert das Gerät für Turm 2 Scheinwerte (gemeldet: 399,9 V und SoC 95 %). Die fünf Variablen von Turm 2 (Spannung, Strom, Leistung, SoC, Gesundheitszustand) werden jetzt erst angelegt und beschrieben, wenn das Gerät mindestens zwei Türme meldet. Bereits vorhandene Variablen werden nicht gelöscht; bei einem Turm bleiben sie auf dem letzten Stand stehen und können von Hand ausgeblendet werden. Rückmeldung: daniel81w1 (Forum), bei dem zwei Türme laufen und Anzahl sowie Vorzeichen passen.
