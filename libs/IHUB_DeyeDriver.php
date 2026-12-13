@@ -207,15 +207,15 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
             if ($known === IHUB_RemoteDeyeTou::VERSION) {
                 $hub->SetVarInt('rc_version', 0);   // nie mit der Zeitfenster-Fähigkeit nach 1100 schreiben
             }
-            return new IHUB_RemoteDeye();
+            return new IHUB_RemoteDeye($hub);
         }
         if ($known === 1) {
-            return new IHUB_RemoteDeye();
+            return new IHUB_RemoteDeye($hub);
         }
         if ($known !== IHUB_RemoteDeyeTou::VERSION) {
             $cap = (new IHUB_RemoteDeye())->capability($mb);
             if ($cap === null || !empty($cap['available'])) {
-                return new IHUB_RemoteDeye();   // keine Antwort: nicht auf die Zeitfenster ausweichen
+                return new IHUB_RemoteDeye($hub);   // keine Antwort: nicht auf die Zeitfenster ausweichen
             }
         }
         return new IHUB_RemoteDeyeTou($hub);

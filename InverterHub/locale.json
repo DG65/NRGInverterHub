@@ -1066,6 +1066,7 @@
       "false = grid charging only (time of use), no discharge or feed-in setpoint": "false = nur Netzladen (Zeitfenster), keine Vorgabe zum Entladen oder Einspeisen",
       "⚠️ \"Inverter on/off\" (register 80): switching off can also cut the load output and backup power, and may trip a residual current device.": "⚠️ „Wechselrichter Ein/Aus“ (Register 80): Ausschalten kann auch den Lastausgang und den Notstrom abschalten und einen FI-Schutzschalter auslösen.",
       "Deye time of use: the written values could not be read back.": "Deye Zeitfenster: Die geschriebenen Werte ließen sich nicht zurücklesen.",
+      "Deye dry run, not sent: function 16, register %s = %s": "Deye Probelauf, nicht gesendet: Funktion 16, Register %s = %s",
       "Dry run: send nothing, only write the commands to the message log": "Probelauf: nichts senden, Befehle nur in die Meldungen schreiben",
       "Deye dry run, not sent: function 16, register %s = %s (device now %s)": "Deye Probelauf, nicht gesendet: Funktion 16, Register %s = %s (im Gerät jetzt %s)",
       "Deye dry run, not sent: function 6, register %s = %s": "Deye Probelauf, nicht gesendet: Funktion 6, Register %s = %s",

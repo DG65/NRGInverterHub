@@ -38,6 +38,13 @@ class IHUB_RemoteDeye implements IHUB_RemoteAdapter
     public static $readbackUs = 400000;
     public static $retryPauseUs = 1500000;
 
+    private $hub;
+
+    public function __construct($hub = null)   // nur für den Probelauf nötig
+    {
+        $this->hub = $hub;
+    }
+
     public function info(): array
     {
         return [
@@ -114,6 +121,23 @@ class IHUB_RemoteDeye implements IHUB_RemoteAdapter
     }
 
     public function plan(array $req, array $cap, int $last): array
+    {
+        $plan = $this->steps($req, $cap);
+        if ($this->hub === null || !$this->hub->GetPropBool('DeyeTouDryRun')) {
+            return $plan;
+        }
+        // Probelauf (seit 0.99.5): melden statt senden
+        $lines = [IHUB_Text::t('Deye dry run for %s: %s command(s)', IHUB_Text::t('mode %s', (int)$req['mode']), count($plan['steps']))];
+        foreach ($plan['steps'] as $s) {
+            foreach ($s['words'] as $i => $v) {
+                $lines[] = IHUB_Text::t('Deye dry run, not sent: function 16, register %s = %s', $s['addr'] + $i, $v);
+            }
+        }
+        $this->hub->LogDryRun($lines);
+        return ['steps' => []];
+    }
+
+    private function steps(array $req, array $cap): array
     {
         $mode = (int)$req['mode'];
         if ($mode === 0) {

@@ -128,6 +128,12 @@ ok(count($mb->writes) === $n && $hs->state !== '', 'nach drei Versuchen kein wei
 $mb->put(149, 500);
 ok($as->restore($mb, $e) && $hs->state === '', 'von Hand korrigiert: Sicherung wird aufgelöst');
 
+// Probelauf im Fernmodus 1100 (seit 0.99.5)
+$mb = new SimTou(); $hr = new TouHub(); $hr->dry = true;
+$cap = ['available' => true, 'version' => 1, 'status' => 0, 'ratedW' => 12000];
+$done = IHUB_RemoteControl::apply(new IHUB_RemoteDeye($hr), $mb, ['mode' => 2, 'watts' => 3000, 'gridCharge' => 0, 'socMin' => 0, 'socMax' => 0, 'failsafeSec' => 0, 'ext' => []], $cap, 0, $e);
+ok($done && $mb->writes === [] && count(preg_grep('/register 1100 = 1$/', $hr->log)) === 1, "Probelauf Fernmodus sendet nichts $e");
+
 // über den Treiber: Auswahl des Adapters, Einrichten im langsamen Zyklus, Zurückschreiben
 $drv = new IHUB_DeyeDriver();
 $mb = new SimTou(); $mb->noRead = [1100]; $before = $mb->regs[3];

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.99.5 (2026-12-13)
+
+- **Deye: Der Probelauf gilt jetzt auch für den Fernmodus ab Register 1100.** Bisher wäre dort trotz Haken geschrieben worden.
+
 ## 0.99.4 (2026-12-13)
 
 - **Deye Zeitfenster: Leistung je Fenster (154 bis 159) bleibt erhalten.** Sie wird nur noch gesetzt, wenn dort 0 oder ein zu hoher Wert steht (über der Nennleistung und über 8000). Bisher wurde beim Einrichten auf höchstens 8000 begrenzt.
