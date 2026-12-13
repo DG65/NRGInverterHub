@@ -6,7 +6,7 @@
 // Ausschalten zurückgeschrieben). UNGETESTET: nur nach Deye MODBUS-RTU 3P V104.1/V105.4 gebaut (rc_tested = false).
 //
 //   0 Gerätetyp (NV 0x0500, HV 0x0600; am Gerät auch 0x0005, gemeldet 12.12.2026) 62-64 Geräteuhr (Stunde = Low-Byte von 63)
-//   111 Batterie nach Spannung 0 / Kapazität 1       117 Low-Batt-SOC     128 Netzladestrom A     130 Netzladen frei
+//   111 Batterie nach Spannung 0 / Kapazität 1       115 Abschalt-SOC     117 Low-Batt-SOC     128 Netzladestrom A     130 Netzladen frei
 //   146 TOU: Bit0 an, Bit1-7 Wochentage              148-153 Zeiten HHMM  154-159 Leistung (NV 1 W, HV 10 W)
 //   166-171 SOC je Fenster                           172-177 Bit0 Netzladen (übrige Bits bleiben)
 //   587 Batteriespannung (NV 0,01 V, HV 0,1 V)       588 SOC
@@ -15,7 +15,8 @@
 // Probelauf (seit 0.99.3, Wunsch boni127): liest wie sonst, sendet nichts, jeder geplante Befehl steht in den Meldungen. Zustand und
 // Sicherung bleiben dabei unverändert.
 //
-// Register 178 (Sonderfunktionen) wird nie beschrieben. Es gibt keinen Totmann: fällt Symcon aus, bleibt ein gesetztes Netzladen stehen und
+// 154-159 werden nur gesetzt, wenn dort nichts Plausibles steht (0 oder über Nennleistung/8000): ein Gerät läuft mit 12000 (power1625),
+// das Dokument nennt 0-8000. Register 178 (Sonderfunktionen) wird nie beschrieben. Es gibt keinen Totmann: fällt Symcon aus, bleibt ein gesetztes Netzladen stehen und
 // wirkt jeden Tag im selben Fenster.
 // ---------------------------------------------------------------------------
 class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
@@ -28,6 +29,7 @@ class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
     const CURRENT_MAX_A = 185;
     const CURRENT_STEP_A = 2;          // 128 erst bei größerer Abweichung neu schreiben
     const SOC_FALLBACK = 10;
+    const RESTORE_TRIES = 3;           // danach nicht weiter schreiben (EEPROM), die Sicherung bleibt
 
     public static $gapUs = 300000;
     public static $readbackUs = 400000;
@@ -126,6 +128,8 @@ class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
         $cap['regs'] = $regs;
         $cap['byCapacity'] = $mb->u16($mode, 0) === 1;
         $cap['lowBatt'] = $mb->u16($low, 0);
+        $off = $mb->readHolding(115, 1);
+        $cap['shutdown'] = $off === null ? 0 : $mb->u16($off, 0);
         $cap['slot'] = $hour <= 23 ? intdiv($hour, 4) : -1;
         $cap['volt'] = $mb->u16($bat, 0) / ($cap['type'] === self::TYPE_HV ? 10 : 100);
         $cap['soc'] = $mb->u16($bat, 1);
@@ -197,7 +201,9 @@ class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
         if ($s <= 0) {
             $s = (int)$cap['lowBatt'];
         }
-        return min(100, $s > 0 ? $s : self::SOC_FALLBACK);
+        $s = min(100, $s > 0 ? $s : self::SOC_FALLBACK);
+        $off = (int)($cap['shutdown'] ?? 0);
+        return $off > 0 && $off < 100 ? max($s, $off + 1) : $s;   // nie bis zur Abschaltung entladen
     }
 
     /** Sollstand der Register, Reihenfolge = Schreibreihenfolge. Nur das laufende Fenster weicht von neutral ab. */
@@ -211,10 +217,12 @@ class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
         $want = [];
         if ($setup) {
             $unit = $cap['type'] === self::TYPE_HV ? 10 : 1;
-            $power = (int)min(8000, round(((int)($cap['ratedW'] ?? 0)) / $unit));
+            $rated = (int)round(((int)($cap['ratedW'] ?? 0)) / $unit);
+            $power = min(8000, $rated);
             foreach (self::TIMES as $i => $time) {
                 $want[148 + $i] = $time;
-                if ($power > 0) {
+                $have = $cur[154 + $i];
+                if ($power > 0 && ($have <= 0 || $have > max(8000, $rated))) {
                     $want[154 + $i] = $power;
                 }
             }
@@ -373,12 +381,35 @@ class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
             $this->report(self::steps($want, $cur), $cur, IHUB_Text::t('restoring the previous schedule'));
             return true;   // Sicherung bleibt
         }
-        foreach (self::steps($want, $cur) as $s) {
-            if (!$mb->writeMultiple($s['addr'], $s['words'])) {
-                $err = $mb->lastError !== '' ? $mb->lastError : IHUB_Text::t('write failed');
+        $steps = self::steps($want, $cur);
+        if ($steps !== [] && (int)($st['restoreTries'] ?? 0) >= self::RESTORE_TRIES) {
+            return true;   // schon gemeldet; die Sicherung bleibt, bis das Gerät passt
+        }
+        for ($try = 0; $try < 2 && $steps !== []; $try++) {
+            if ($try > 0) {
+                IHUB_RemoteControl::wait(self::$retryPauseUs);
+            }
+            foreach ($steps as $s) {
+                if (!$mb->writeMultiple($s['addr'], $s['words'])) {
+                    $err = $mb->lastError !== '' ? $mb->lastError : IHUB_Text::t('write failed');
+                    return false;
+                }
+                IHUB_RemoteControl::wait($s['afterUs']);
+            }
+            IHUB_RemoteControl::wait(self::$readbackUs);
+            $back = $this->readBlock($mb);
+            if ($back === null) {
+                $err = IHUB_Text::t('Deye time of use: the written values could not be read back.');
                 return false;
             }
-            IHUB_RemoteControl::wait($s['afterUs']);
+            $steps = self::steps($want, $back);
+        }
+        if ($steps !== []) {
+            $reg = $steps[0]['addr'];
+            $st['restoreTries'] = (int)($st['restoreTries'] ?? 0) + 1;
+            $this->hub->SetDeyeTouState((string)json_encode($st));
+            $err = IHUB_Text::t('device acknowledged, but stored %s instead of %s (register %s)', $back[$reg], $want[$reg], $reg);
+            return false;
         }
         $this->hub->SetDeyeTouState('');
         return true;

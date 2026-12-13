@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.99.4 (2026-12-13)
+
+- **Deye Zeitfenster: Leistung je Fenster (154 bis 159) bleibt erhalten.** Sie wird nur noch gesetzt, wenn dort 0 oder ein zu hoher Wert steht (über der Nennleistung und über 8000). Bisher wurde beim Einrichten auf höchstens 8000 begrenzt.
+- **Zurückschreiben wird geprüft:** Das Modul liest nach, versucht es einmal erneut und löscht die Sicherung erst, wenn das Gerät übereinstimmt. Nach drei vergeblichen Durchläufen schreibt es nicht weiter.
+- Der SOC je Fenster liegt immer über der Abschaltschwelle (Register 115).
+- Neue Variable „Schreibvorgänge an den Deye (Register)“ (Bereich Steuerung): zählt jedes gesendete Register, auch Wiederholungen; der Probelauf zählt nicht. Wunsch: boni127.
+- Hinweis im Formular: „Wechselrichter Ein/Aus“ kann auch Lastausgang und Notstrom abschalten.
+- Am Gerät noch nicht erprobt. Rückmeldung: power1625 (Forum).
+
 ## 0.99.3 (2026-12-13)
 
 - **Deye: Probelauf.** Neuer Schalter bei „Steuerung“: „Probelauf: nichts senden, Befehle nur in die Meldungen schreiben“. Das Modul liest wie sonst, sendet aber keinen Schreibbefehl; jeder geplante Befehl steht mit Funktion, Register, neuem und bisherigem Wert in den Meldungen. Gilt für die Zeitfenster (auch das Zurückschreiben des gesicherten Zeitplans) und für Ein/Aus. Dieselbe Liste wird nicht wiederholt. Das Energiemanagement erfährt vom Probelauf nichts.

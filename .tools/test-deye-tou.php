@@ -69,7 +69,7 @@ $mb = new SimTou(); $before = $mb->regs[3]; $hub = new TouHub(); $a = new IHUB_R
 ok($d, "Einrichten gelingt $e");
 ok([$mb->get(148), $mb->get(149), $mb->get(153)] === [0, 400, 2000], 'sechs feste Fenster');
 ok($mb->get(146) === 0x01FF && $mb->get(130) === 1, 'TOU alle Tage an (Bit8 bleibt), Netzladen frei');
-ok($mb->get(154) === 8000 && $mb->get(166) === 20 && $mb->get(172) === 2, 'Leistung begrenzt, neutral = Low-Batt-SOC, Generator-Bit bleibt');
+ok($mb->get(154) === 5000 && $mb->get(166) === 20 && $mb->get(172) === 2, 'Leistung begrenzt, neutral = Low-Batt-SOC, Generator-Bit bleibt');
 [$d, , $w] = send($a, $mb, 0);
 ok($d && $w === [], 'gleicher Befehl: kein Schreibzugriff');
 [$d, $e, $w] = send($a, $mb, 2, 5120);
@@ -101,6 +101,7 @@ ok(!$d && $w === [], 'Betrieb nach Spannung: abgelehnt');
 $mb->put(111, 1); $mb->put(0, 0x0300); [$d, , $w] = send($a, $mb, 1);
 ok(!$d && $w === [], 'einphasig: abgelehnt');
 $mb = new SimTou(); $mb->put(0, 0x0600); $mb->put(587, 4000); $a = new IHUB_RemoteDeyeTou(new TouHub());
+$mb->put(154, 18480);
 send($a, $mb, 2, 8000);
 ok($mb->get(128) === 20 && $mb->get(154) === 1200, 'HV: 400 V und Leistung in 10 W');
 $mb = new SimTou(); $mb->noRead = [1100];
@@ -108,6 +109,25 @@ $c = (new IHUB_RemoteDeye())->capability($mb);
 ok($c !== null && $c['available'] === false, '1100 mit Ausnahme, Register 0 antwortet: Fernmodus nicht vorhanden');
 $mb->silent = true;
 ok((new IHUB_RemoteDeye())->capability($mb) === null, 'keine Antwort bleibt keine Antwort');
+// Leistung je Fenster, Abschalt-SOC, Zurücklesen beim Wiederherstellen (seit 0.99.4)
+$mb = new SimTou(); $mb->put(154, 12000); $mb->put(155, 0); $mb->put(156, 18480); $mb->put(115, 25);
+send(new IHUB_RemoteDeyeTou(new TouHub()), $mb, 0);
+ok([$mb->get(154), $mb->get(155), $mb->get(156)] === [12000, 8000, 8000], '12000 W bleibt, 0 und 18480 werden gesetzt');
+ok($mb->get(166) === 26, 'SOC je Fenster über der Abschaltschwelle');
+class SimStuck extends SimTou
+{
+    public function writeMultiple($start, $values) { if ($start === 149 && $this->stuck) { $this->writes[] = [149, $values]; return true; } return parent::writeMultiple($start, $values); }
+    public $stuck = false;
+}
+$mb = new SimStuck(); $hs = new TouHub(); $as = new IHUB_RemoteDeyeTou($hs);
+send($as, $mb, 0);
+$mb->stuck = true;
+ok(!$as->restore($mb, $e) && $hs->state !== '' && strpos($e, '149') !== false, "Zurücklesen: nicht übernommen, Sicherung bleibt ($e)");
+$as->restore($mb, $e); $as->restore($mb, $e); $n = count($mb->writes); $as->restore($mb, $e);
+ok(count($mb->writes) === $n && $hs->state !== '', 'nach drei Versuchen kein weiteres Schreiben');
+$mb->put(149, 500);
+ok($as->restore($mb, $e) && $hs->state === '', 'von Hand korrigiert: Sicherung wird aufgelöst');
+
 // über den Treiber: Auswahl des Adapters, Einrichten im langsamen Zyklus, Zurückschreiben
 $drv = new IHUB_DeyeDriver();
 $mb = new SimTou(); $mb->noRead = [1100]; $before = $mb->regs[3];
@@ -124,4 +144,6 @@ $hub->props['DeyeTouManage'] = false;
 $drv->readSlow($mb, $hub);
 ok($mb->get(149) === $before[149] && $mb->get(146) === $before[146] && $hub->touState === '', 'Option aus: alter Zeitplan zurück');
 ok(!in_array(1100, array_column($mb->writes, 0), true), 'nie nach 1100 geschrieben');
+$sent = 0; foreach ($mb->writes as $w) { $sent += count((array)$w[1]); }
+ok($sent > 0 && ($hub->vars['deye_write_count'][1] ?? 0) === $sent, "Schreibzähler zählt jedes Register ($sent)");
 exit($fail ? 1 : 0);

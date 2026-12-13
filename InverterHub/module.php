@@ -1315,6 +1315,10 @@ class InverterHub extends IPSModule
                         'name'    => 'DeyeTouDryRun',
                         'caption' => 'Dry run: send nothing, only write the commands to the message log',
                     ];
+                    $groupItems[] = [
+                        'type'    => 'Label',
+                        'caption' => '⚠️ "Inverter on/off" (register 80): switching off can also cut the load output and backup power, and may trip a residual current device.',
+                    ];
                 }
                 // Live bestaetigt (26.07.2026): Register ctl_ems_mode/ctl_ems_power
                 // fallen ohne periodische Neubestaetigung auf einen ungueltigen

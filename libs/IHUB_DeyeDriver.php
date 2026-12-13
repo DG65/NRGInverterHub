@@ -71,6 +71,7 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
             ]],
             'GroupControl' => ['caption' => 'Control', 'vars' => array_merge([
                 ['ctl_onoff', 'Inverter on/off', 'B', '~Switch', false, 'control', 'RW 80'],
+                ['deye_write_count', 'Write operations on the Deye (registers)', 'I', '', true, 'device', 'every register sent, counted since 0.99.4; a dry run does not count'],
                 ['rc_discharge', 'Remote control: discharging possible', 'B', '~Switch', false, 'device', 'false = grid charging only (time of use), no discharge or feed-in setpoint'],
             ], IHUB_RemoteControl::vars())],
         ];
@@ -248,6 +249,7 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
         if (!$hub->CanWrite()) {
             return;
         }
+        $mb = new IHUB_DeyeWriteCounter($mb, $hub);
         $tou = new IHUB_RemoteDeyeTou($hub);
         if (!$on) {
             if (!$tou->restore($mb, $err)) {
@@ -271,6 +273,7 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
 
     public function writeControl($mb, $hub, $ident, $value)
     {
+        $mb = new IHUB_DeyeWriteCounter($mb, $hub);
         if (strpos($ident, 'ctl_rc_') === 0 && IHUB_RemoteControl::control($this->remoteAdapter($mb, $hub), $mb, $hub, $ident, $value)) {
             return;
         }
@@ -284,5 +287,51 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
                 $hub->SetVarBool('ctl_onoff', (bool)$value);
             }
         }
+    }
+}
+
+// Zählt jedes an den Deye gesendete Register (auch Wiederholungen und abgelehnte), Wunsch boni127: wie oft der Speicher im Gerät
+// beschrieben wird. Alles andere geht unverändert an den Modbus-Client.
+class IHUB_DeyeWriteCounter
+{
+    private $mb;
+    private $hub;
+
+    public function __construct($mb, $hub)
+    {
+        $this->mb = $mb;
+        $this->hub = $hub;
+    }
+
+    public function writeSingle($reg, $value)
+    {
+        $this->add(1);
+        return $this->mb->writeSingle($reg, $value);
+    }
+
+    public function writeMultiple($start, $values)
+    {
+        $this->add(count($values));
+        return $this->mb->writeMultiple($start, $values);
+    }
+
+    private function add(int $n): void
+    {
+        $this->hub->SetVarInt('deye_write_count', max(0, (int)$this->hub->GetVarInt('deye_write_count')) + $n);
+    }
+
+    public function __call($name, $args)
+    {
+        return $this->mb->$name(...$args);
+    }
+
+    public function __get($name)
+    {
+        return $this->mb->$name;
+    }
+
+    public function __isset($name)
+    {
+        return isset($this->mb->$name);
     }
 }
