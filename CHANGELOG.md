@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.99.6 (2026-12-14)
+
+- **Nicht erreichbare Geräte werden sichtbar** (direkte Verbindung über IP): Nach drei Fehlzyklen in Folge geht die Instanz auf Status 201, meldet das einmal mit Adresse im Meldungsfenster und zeigt im Formular, seit wann, mit Hinweis auf eine feste Adresse im Router. Beim ersten Erfolg geht sie zurück auf „aktiv“. Die Messwerte bleiben auf dem letzten Stand, „connected“ steht auf „falsch“. Bisher blieb die Instanz „aktiv“ und der Test-Knopf meldete „Verbindung ok“.
+- Geräte, die nachts abschalten, stehen in dieser Zeit ebenfalls auf 201.
+
 ## 0.99.5 (2026-12-13)
 
 - **Deye: Der Probelauf gilt jetzt auch für den Fernmodus ab Register 1100.** Bisher wäre dort trotz Haken geschrieben worden.

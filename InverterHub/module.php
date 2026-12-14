@@ -442,6 +442,10 @@ class InverterHub extends IPSModule
         }
         $this->SetTimerInterval('EnableActionsTimer', 200);
         $this->WriteAttributeBoolean('DeviceInfoRead', false);
+        // Neue Einstellung (z. B. andere Adresse): Erreichbarkeit neu zaehlen.
+        $this->SetBuffer('FailCount', '');
+        $this->SetBuffer('FailSince', '');
+        $this->SetBuffer('Unreachable', '');
         if ($mqttMode) {
             // Die Bruecke baut ihren Empfangsfilter aus der Geraete-ID dieser Instanz.
             $bridgeId = $this->ReadPropertyInteger('BridgeInstanceID');
@@ -612,6 +616,7 @@ class InverterHub extends IPSModule
             if ($this->ReadPropertyString('ConnectionType') === 'kostal_http') { $this->SetStatus(201); }
             $msg = IHUB_Text::t('⚠️ Connection failed: %s', $e->getMessage());
             $this->LogReadProblem($msg);
+            $this->CountReadFailure();
             return $msg;
         }
         // MQTT-Modus (Hoymiles MS-A2): nichts wird abgefragt; "verbunden" heisst, dass noch
@@ -664,8 +669,64 @@ class InverterHub extends IPSModule
         // beim naechsten ReadFast (typ. 5 s) automatisch nach, ohne dass dafuer
         // eine Diagnose-Sitzung noetig ist (Verbund-Ziel 3, SUITE.md).
         $this->EnableActions();
+        // Ein Treiber meldet einen Fehlschlag mit false (oder mit einer Ausnahme, s. o.).
+        if ($ok === false && $this->CountsReadFailures()) {
+            $this->CountReadFailure();
+            return IHUB_Text::t('⚠️ No usable answer from the device at %s.', $this->ReadPropertyString('Host'));
+        }
+        $this->ClearUnreachable();
         $this->ClearReadProblem();
         return IHUB_Text::t('✅ Connection ok, data read (%s).', date('H:i:s'));
+    }
+
+    // Direkte Verbindung ueber IP: Gateway, MQTT und Kostal-HTTP melden ihren Zustand selbst.
+    const UNREACHABLE_AFTER = 3;
+
+    private function CountsReadFailures(): bool
+    {
+        return !in_array($this->ReadPropertyString('ConnectionType'), ['gateway', 'mqtt', 'kostal_http'], true);
+    }
+
+    // Nach UNREACHABLE_AFTER Fehlzyklen in Folge: Status 201 und einmal ins Meldungsfenster. Die Messwerte
+    // bleiben absichtlich stehen (Nullen wuerden das Archiv verfaelschen), "connected" steht auf false.
+    private function CountReadFailure(): void
+    {
+        if (!$this->CountsReadFailures()) {
+            return;
+        }
+        $this->SetVarBool('connected', false);
+        $count = (int)$this->GetBuffer('FailCount') + 1;
+        if ($count === 1) {
+            $this->SetBuffer('FailSince', (string)time());
+        }
+        $this->SetBuffer('FailCount', (string)min($count, self::UNREACHABLE_AFTER));
+        if ($count < self::UNREACHABLE_AFTER) {
+            return;
+        }
+        $this->SetStatus(201);
+        if ($this->GetBuffer('Unreachable') === '') {
+            $this->SetBuffer('Unreachable', '1');
+            // Geraeteangaben nach der Rueckkehr neu lesen (unter der Adresse kann ein anderes Geraet liegen).
+            $this->WriteAttributeBoolean('DeviceInfoRead', false);
+            $this->LogMessage($this->UnreachableText(), KL_WARNING);
+        }
+    }
+
+    private function ClearUnreachable(): void
+    {
+        $this->SetBuffer('FailCount', '');
+        $this->SetBuffer('FailSince', '');
+        if ($this->GetBuffer('Unreachable') !== '') {
+            $this->SetBuffer('Unreachable', '');
+            $this->SetStatus(102);
+            $this->LogMessage(IHUB_Text::t('✅ The device at %s answers again.', $this->ReadPropertyString('Host')), KL_MESSAGE);
+        }
+    }
+
+    private function UnreachableText(): string
+    {
+        return IHUB_Text::t('⚠️ Device at %s not reachable or without a usable answer (since %s). Has the address changed? A fixed address in the router is recommended.',
+            $this->ReadPropertyString('Host'), date('d.m. H:i', (int)$this->GetBuffer('FailSince')));
     }
 
     // Der Timer verwirft den Rueckgabetext von ReadFast() - nur der Knopf zeigt ihn. Ein
@@ -1761,6 +1822,9 @@ This KOSTAL HTTP API does not provide a battery temperature, so it is not read i
             array_unshift($form['elements'], $purpose);
         }
 
+        if ($this->GetBuffer('Unreachable') !== '') {
+            array_unshift($form['elements'], ['type' => 'Label', 'caption' => $this->UnreachableText()]);
+        }
         return json_encode($form);
     }
 
