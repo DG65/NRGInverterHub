@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.99.7 (2026-12-15)
+
+- **Deye Zeitfenster: Das Lesen der Einstellungen wird bei einem Fehlschlag wiederholt** (bis zu dreimal je Leseblock). Der LAN-Stick verliert gelegentlich eine Antwort, dann brach das Einrichten mit „Einstellungen waren nicht lesbar“ ab (mehrmals am Tag gemeldet).
+- Die Meldung nennt jetzt das Register, das nicht antwortete.
+- Es wird weiterhin nichts geschrieben, solange die Einstellungen nicht vollständig gelesen sind.
+- Wunsch: boni127 (Forum).
+
 ## 0.99.6 (2026-12-14)
 
 - **Nicht erreichbare Geräte werden sichtbar** (direkte Verbindung über IP): Nach drei Fehlzyklen in Folge geht die Instanz auf Status 201, meldet das einmal mit Adresse im Meldungsfenster und zeigt im Formular, seit wann, mit Hinweis auf eine feste Adresse im Router. Beim ersten Erfolg geht sie zurück auf „aktiv“. Die Messwerte bleiben auf dem letzten Stand, „connected“ steht auf „falsch“. Bisher blieb die Instanz „aktiv“ und der Test-Knopf meldete „Verbindung ok“.

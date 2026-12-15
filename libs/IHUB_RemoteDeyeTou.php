@@ -64,9 +64,31 @@ class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
         return $code === 5 ? self::TYPE_LV : ($code === 6 ? self::TYPE_HV : null);
     }
 
+    /** Zuletzt endgueltig nicht gelesenes Register (fuer die Meldung), -1 = keines (Register 0 ist gueltig). */
+    private $failedReg = -1;
+    /** Pause zwischen den Wiederholungen in Mikrosekunden (Pruefstand setzt 0). */
+    public static $readRetryPauseUs = 250000;
+
+    /** Der LAN-Stick verliert gelegentlich eine Antwort (Detlev, 15.12.2026): bis zu 3 Versuche je Leseblock. */
+    private function rd($mb, int $addr, int $count): ?array
+    {
+        for ($try = 0; $try < 3; $try++) {
+            if ($try > 0 && self::$readRetryPauseUs > 0) {
+                usleep(self::$readRetryPauseUs);
+            }
+            $r = $mb->readHolding($addr, $count);
+            if ($r !== null) {
+                return $r;
+            }
+        }
+        $this->failedReg = $addr;
+        return null;
+    }
+
     public function capability($mb): ?array
     {
-        $t = $mb->readHolding(0, 1);
+        $this->failedReg = -1;
+        $t = $this->rd($mb, 0, 1);
         if ($t === null) {
             return null;
         }
@@ -76,11 +98,11 @@ class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
             return ['available' => false, 'version' => 0, 'status' => 0, 'reg0' => $raw];
         }
         $rated = 0;
-        $p = $mb->readHolding(20, 2);
+        $p = $this->rd($mb, 20, 2);
         if ($p !== null) {
             $rated = (int)round((($mb->u16($p, 1) << 16) | $mb->u16($p, 0)) / 10);
         }
-        $tou = $mb->readHolding(146, 1);
+        $tou = $this->rd($mb, 146, 1);
         if ($tou === null) {
             return null;
         }
@@ -90,15 +112,17 @@ class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
     public function capabilityError(?array $cap): string
     {
         if ($cap === null) {
-            return IHUB_Text::t('Deye time of use: the device did not answer.');
+            return $this->failedReg >= 0
+                ? IHUB_Text::t('Deye time of use: the device did not answer (register %s).', $this->failedReg)
+                : IHUB_Text::t('Deye time of use: the device did not answer.');
         }
         return $cap['available'] ? '' : IHUB_Text::t('Deye time of use: only three-phase hybrid inverters are supported (register 0 reads %s).', sprintf('0x%04X', (int)($cap['reg0'] ?? 0)));
     }
 
     private function readBlock($mb): ?array
     {
-        $a = $mb->readHolding(128, 3);     // 128-130
-        $b = $mb->readHolding(146, 32);    // 146-177
+        $a = $this->rd($mb, 128, 3);     // 128-130
+        $b = $this->rd($mb, 146, 32);    // 146-177
         if ($a === null || $b === null || count($a) < 3 || count($b) < 32) {
             return null;
         }
@@ -113,22 +137,28 @@ class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
     {
         $full = $this->capability($mb);
         if ($full === null || !$full['available']) {
+            if ($full === null && $this->failedReg >= 0) {
+                $cap['failedReg'] = $this->failedReg;
+            }
             return $cap;
         }
         $cap = $full + $cap;
         $regs = $this->readBlock($mb);
-        $mode = $mb->readHolding(111, 1);
-        $low = $mb->readHolding(117, 1);
-        $clock = $mb->readHolding(63, 1);
-        $bat = $mb->readHolding(587, 2);
+        $mode = $this->rd($mb, 111, 1);
+        $low = $this->rd($mb, 117, 1);
+        $clock = $this->rd($mb, 63, 1);
+        $bat = $this->rd($mb, 587, 2);
         if ($regs === null || $mode === null || $low === null || $clock === null || $bat === null) {
+            if ($this->failedReg >= 0) {
+                $cap['failedReg'] = $this->failedReg;
+            }
             return $cap;
         }
         $hour = $mb->u16($clock, 0) & 0xFF;
         $cap['regs'] = $regs;
         $cap['byCapacity'] = $mb->u16($mode, 0) === 1;
         $cap['lowBatt'] = $mb->u16($low, 0);
-        $off = $mb->readHolding(115, 1);
+        $off = $this->rd($mb, 115, 1);
         $cap['shutdown'] = $off === null ? 0 : $mb->u16($off, 0);
         $cap['slot'] = $hour <= 23 ? intdiv($hour, 4) : -1;
         $cap['volt'] = $mb->u16($bat, 0) / ($cap['type'] === self::TYPE_HV ? 10 : 100);
@@ -169,7 +199,9 @@ class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
             return IHUB_Text::t('Deye time of use: mode %s is not offered (0 automatic, 1 hold, 2 grid charging).', $mode);
         }
         if (!isset($cap['regs'])) {
-            return IHUB_Text::t('Deye time of use: the settings could not be read, nothing was written.');
+            return isset($cap['failedReg'])
+                ? IHUB_Text::t('Deye time of use: the settings could not be read (register %s), nothing was written.', $cap['failedReg'])
+                : IHUB_Text::t('Deye time of use: the settings could not be read, nothing was written.');
         }
         if (!$cap['byCapacity']) {
             return IHUB_Text::t('Deye time of use: the inverter runs the battery by voltage (register 111). Set it to capacity (SOC) on the device.');

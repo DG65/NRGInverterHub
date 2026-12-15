@@ -6,6 +6,7 @@
 require_once __DIR__ . '/ref/harness.php';
 require_once __DIR__ . '/../libs/IHUB_RemoteDeyeTou.php';
 IHUB_RemoteControl::$noWait = true;
+IHUB_RemoteDeyeTou::$readRetryPauseUs = 0;
 
 $fail = 0;
 function ok($c, $m) { global $fail; echo ($c ? 'OK   ' : 'FAIL ') . $m . "\n"; if (!$c) { $fail++; } }
@@ -152,4 +153,22 @@ ok($mb->get(149) === $before[149] && $mb->get(146) === $before[146] && $hub->tou
 ok(!in_array(1100, array_column($mb->writes, 0), true), 'nie nach 1100 geschrieben');
 $sent = 0; foreach ($mb->writes as $w) { $sent += count((array)$w[1]); }
 ok($sent > 0 && ($hub->vars['deye_write_count'][1] ?? 0) === $sent, "Schreibzähler zählt jedes Register ($sent)");
+
+// Verlorene Antworten des Sticks (seit 0.99.7): Lesen wird wiederholt, die Meldung nennt das Register
+class SimFlaky extends SimTou
+{
+    public $failOnce = [];
+    public function readHolding($a, $n) { if (!empty($this->failOnce[$a])) { $this->failOnce[$a]--; return null; } return parent::readHolding($a, $n); }
+}
+$mb = new SimFlaky(); $mb->failOnce = [0 => 1, 146 => 2, 117 => 2, 587 => 1];
+$t = new IHUB_RemoteDeyeTou(new TouHub());
+$c = $t->prepare($mb, []);
+ok(isset($c['regs']) && $t->validate(['mode' => 0], $c) === '', 'ein paar verlorene Antworten: Einstellungen werden trotzdem gelesen');
+$mb = new SimFlaky(); $mb->failOnce = [117 => 99];
+$c = $t->prepare($mb, []);
+$msg = $t->validate(['mode' => 0], $c);
+ok(!isset($c['regs']) && ($c['failedReg'] ?? 0) === 117 && strpos($msg, '117') !== false, "dauerhaft kein Register 117: nichts geschrieben, Meldung nennt es ($msg)");
+$mb = new SimFlaky(); $mb->failOnce = [0 => 99];
+$c = $t->prepare($mb, []);
+ok(($c['failedReg'] ?? -1) === 0 && $t->capabilityError($t->capability($mb)) !== '' && strpos($t->capabilityError($t->capability($mb)), '(register 0)') !== false, 'Gerät antwortet gar nicht: Meldung nennt Register 0');
 exit($fail ? 1 : 0);

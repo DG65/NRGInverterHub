@@ -1,6 +1,8 @@
 {
   "translations": {
     "de": {
+      "Deye time of use: the settings could not be read (register %s), nothing was written.": "Deye-Zeitfenster: Die Einstellungen waren nicht lesbar (Register %s), es wurde nichts geschrieben.",
+      "Deye time of use: the device did not answer (register %s).": "Deye-Zeitfenster: Das Gerät hat nicht geantwortet (Register %s).",
       "⚠️ No usable answer from the device at %s.": "⚠️ Keine verwertbare Antwort vom Gerät unter %s.",
       "✅ The device at %s answers again.": "✅ Das Gerät unter %s antwortet wieder.",
       "⚠️ Device at %s not reachable or without a usable answer (since %s). Has the address changed? A fixed address in the router is recommended.": "⚠️ Gerät unter %s nicht erreichbar oder ohne verwertbare Antwort (seit %s). Hat sich die Adresse geändert? Feste Adresse im Router empfohlen.",
