@@ -5,16 +5,21 @@
 // als Adapter der gemeinsamen Fernsteuerung. UNGETESTET: nur nach dem Herstellerdokument gebaut, an keinem Gerät geprüft (rc_tested = false).
 //
 //   1100 Fernmodus (0 aus, 1/2/3 an; V105.1 kennt nur 0/1; ein Gerät ohne die Funktion liefert 0x0500)
+//        Seit 0.99.8: 0xFFFF (65535) bedeutet "Funktion vorhanden, noch nie eingeschaltet" (Akkudoktor-Forum, trilobyte, SUN-12K-SG04LP3-EU:
+//        LV-Firmware 1151 und 1172 und HV 1077 liefern 0xFFFF, LV 1135 und 1147 liefern 0x0500). Vorher galt 0xFFFF als "nicht vorhanden".
 //   1101 Watchdog in s [10, 18000], 0xFFFF = AUS (Werkseinstellung!): wird immer gesetzt und zurückgelesen
 //   1104 Regelziel (0 AC-seitig, 1 akkuseitig, 2 netzseitig), 1105 Akku-Regelung (2 = Leistung)
 //   1109 Akkuleistung in 0,1 % der Nennleistung [−1200, +1200] (NICHT in W; Nennleistung aus Register 20/21, 0,1 W)
 // Nur FC03 und FC16 (FC06 ist nicht freigegeben): alles mit FC16.
 //
-// Vorzeichen: Die Doku nennt es nicht. Wir nehmen die einzige Quelle (PR #978 von ha-solarman, "doc-derived, not hardware-verified"):
-// 1109 negativ = Akku laden, positiv = Entladen. Einheitlich + = Laden: Gerät = −Leistung. NICHT am Gerät geprüft.
+// Vorzeichen 1109: negativ = Akku laden, positiv = Entladen. Quellen: PR #978 von ha-solarman ("doc-derived, not hardware-verified"), die
+// KI-Übersetzung der Herstellerbeschreibung "EMS控制" (Akkudoktor-Thread, Beitrag 2: "negativer Wert bedeutet Laden") und der Bericht des
+// Autors, dass ein Entladen mit 20 % der Nennleistung funktioniert. Einheitlich + = Laden: Gerät = −Leistung. Am eigenen Gerät noch nicht geprüft.
 //
 // Bewusst NICHT angeboten:
-//  - Modus 3 (Netzanschlusspunkt): die Doku nennt 1104 = 2 (netzseitig), aber nicht, welches Register den Netzsollwert trägt.
+//  - Modus 3 (Netzanschlusspunkt): die Beschreibung "EMS控制" nennt 1104 = 2 (netzseitig), 1106 = 0 (drei Phasen zusammen) und 1111 als Netzsollwert
+//    (0,1 % der Nennleistung, + = Bezug, − = Einspeisung); ungetestet, und der Autor des Threads rät, 1115 (PV-Grenze) auf 999 zu stellen, weil das
+//    Gerät sonst im Netz- und AC-Modus die PV drosselt (bei 1000 und mehr regelt es auf 0). Deshalb noch nicht gebaut.
 //  - Netzladen und SOC-Fenster: 1110 ist ein Ziel-SOC bei Akku-Regelung 3/5, kein Fenster.
 // Die Doku widerspricht sich bei 1104: Bereich [0,1], beschrieben sind drei Werte. Schreibreihenfolge (unbelegt): Watchdog, Regelziel
 // und -art, Leistung, zuletzt der Fernmodus; das Rücklesen prüft, ob das Gerät die Werte angenommen hat.
@@ -29,6 +34,7 @@ class IHUB_RemoteDeye implements IHUB_RemoteAdapter
     const REG_POWER = 1109;
     const REG_RATED_LO = 20;
     const NOT_AVAILABLE = 0x0500;
+    const UNSET = 0xFFFF;         // Register 1100 nie beschrieben: Funktion vorhanden, Fernmodus aus
     const WATCHDOG_DEFAULT_S = 60;
     const WATCHDOG_MIN_S = 10;
     const WATCHDOG_MAX_S = 18000;
@@ -55,8 +61,9 @@ class IHUB_RemoteDeye implements IHUB_RemoteAdapter
                 'untested: built from the manufacturer document only',
                 'the watchdog (1101) is off from the factory (0xFFFF): it is always set and read back',
                 'setpoints are in 0.1 % of the rated power, not in W',
-                'sign of register 1109 is not in the document: negative = charging taken from one unverified source',
-                'no grid connection point mode: the document does not name the grid setpoint register',
+                'sign of register 1109: negative = charging, from the pull request of ha-solarman and a translation of the manufacturer description, not yet checked on our own device',
+                'register 1100 reads 0xFFFF on devices that have the function but never switched it on, 0x0500 means the function is missing',
+                'no grid connection point mode yet: the setpoint is register 1111, but register 1115 (PV limit) must be below 1000 or the device throttles PV',
                 'document inconsistent for register 1104 (range 0..1, three values described)',
                 'only FC03 and FC16 are released',
                 'single-phase devices have no evidence for registers 1100 ff.',
@@ -72,15 +79,19 @@ class IHUB_RemoteDeye implements IHUB_RemoteAdapter
             return $mb->readHolding(0, 1) === null ? null : ['available' => false, 'version' => 0, 'status' => 0];
         }
         $v = $mb->u16($r, 0);
-        if ($v === self::NOT_AVAILABLE || $v > 3) {
+        $unset = $v === self::UNSET;
+        if ($v === self::NOT_AVAILABLE || ($v > 3 && !$unset)) {
             return ['available' => false, 'version' => 0, 'status' => 0];
+        }
+        if ($unset) {
+            $v = 0;   // vorhanden, nie eingeschaltet: Status "aus"
         }
         $rated = 0;
         $p = $mb->readHolding(self::REG_RATED_LO, 2);   // Nennleistung, 0,1 W, niederwertiges Wort zuerst
         if ($p !== null) {
             $rated = (int)round((($mb->u16($p, 1) << 16) | $mb->u16($p, 0)) / 10);
         }
-        return ['available' => true, 'version' => 1, 'status' => $v, 'ratedW' => $rated];
+        return ['available' => true, 'version' => 1, 'status' => $v, 'ratedW' => $rated, 'unset' => $unset];
     }
 
     public function capabilityError(?array $cap): string

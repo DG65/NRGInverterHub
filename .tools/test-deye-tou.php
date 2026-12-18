@@ -154,6 +154,19 @@ ok(!in_array(1100, array_column($mb->writes, 0), true), 'nie nach 1100 geschrieb
 $sent = 0; foreach ($mb->writes as $w) { $sent += count((array)$w[1]); }
 ok($sent > 0 && ($hub->vars['deye_write_count'][1] ?? 0) === $sent, "Schreibzähler zählt jedes Register ($sent)");
 
+// Register 1100 liest 0xFFFF (seit 0.99.8): Funktion vorhanden, nie eingeschaltet (Akkudoktor-Thread, Firmware 1151/1172)
+$mb = new SimTou(); $mb->put(1100, 0xFFFF);
+$hub = new RefHub(['DeyeTouManage' => false]); $drv->readSlow($mb, $hub);
+ok($hub->vars['rc_available'][1] === true && $hub->vars['rc_version'][1] === 1 && $hub->vars['rc_status'][1] === 0 && $hub->vars['rc_active'][1] === false && $hub->vars['rc_discharge'][1] === true && $mb->writes === [], '1100 = 0xFFFF, Option aus: Fernmodus vorhanden, aus, nichts geschrieben');
+$hub = new RefHub(['DeyeTouManage' => true]); $drv->readSlow($mb, $hub);
+ok($hub->vars['rc_version'][1] === 1 && $hub->vars['rc_discharge'][1] === true, '1100 = 0xFFFF, Option an, Weg noch unbekannt: Fernmodus bevorzugt');
+$hub = new RefHub(['DeyeTouManage' => true]); $hub->seed['rc_version'] = 2; $drv->readSlow($mb, $hub);
+ok($hub->vars['rc_version'][1] === 2 && $hub->vars['rc_discharge'][1] === false && !in_array(1100, array_column($mb->writes, 0), true), '1100 = 0xFFFF, Zeitfensterweg läuft schon: bleibt dort, nie nach 1100 geschrieben');
+$mb = new SimTou(); $mb->put(1100, 0x0500); $hub = new RefHub(['DeyeTouManage' => true]); $drv->readSlow($mb, $hub);
+ok($hub->vars['rc_version'][1] === 2, '1100 = 0x0500: nicht vorhanden, Zeitfenster');
+$mb = new SimTou(); $mb->put(1100, 7); $hub = new RefHub(['DeyeTouManage' => false]); $drv->readSlow($mb, $hub);
+ok($hub->vars['rc_available'][1] === false, '1100 = 7: ungültiger Wert, nicht vorhanden');
+
 // Verlorene Antworten des Sticks (seit 0.99.7): Lesen wird wiederholt, die Meldung nennt das Register
 class SimFlaky extends SimTou
 {

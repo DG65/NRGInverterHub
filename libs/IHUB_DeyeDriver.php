@@ -228,7 +228,9 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
         if ($cap === null) {
             return;
         }
-        if (empty($cap['available']) && $hub->GetPropBool('DeyeTouManage')) {
+        // 0xFFFF in 1100 (Funktion da, nie eingeschaltet) ist kein Grund, von einem laufenden Zeitfensterweg abzuspringen
+        $stayTou = !empty($cap['unset']) && $hub->GetVarInt('rc_version') === IHUB_RemoteDeyeTou::VERSION;
+        if ((empty($cap['available']) || $stayTou) && $hub->GetPropBool('DeyeTouManage')) {
             $adapter = new IHUB_RemoteDeyeTou($hub);
             $cap = $adapter->capability($mb);
             if ($cap !== null && empty($cap['available'])) {

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.99.8 (2026-12-18)
+
+- **Deye: Register 1100 mit dem Wert 65535 (0xFFFF) gilt jetzt als „Fernmodus vorhanden, noch nie eingeschaltet“.** Bisher galt er als „nicht vorhanden“. Nach dem Bericht im Akkudoktor-Forum (SUN-12K-SG04LP3-EU, LV-Firmware 1151 und 1172, HV 1077) zeigt 0xFFFF, dass die Funktion da ist; nur 0x0500 heißt „fehlt“ (LV 1135 und 1147). Alles andere über 3 bleibt ungültig.
+- Ein Gerät, das die Zeitfenster schon verwaltet, bleibt dort. Es springt nicht von selbst auf den Fernmodus. Wer den Fernmodus ausprobieren will, schaltet „Zeitfenster durch EMS verwalten“ aus.
+- Das Vorzeichen von Register 1109 (negativ = Laden) ist jetzt durch eine zweite Quelle gestützt (Herstellerbeschreibung „EMS控制“ in einer Übersetzung). Am eigenen Gerät ist es noch nicht geprüft. Kommentare im Adapter entsprechend berichtigt; der Netzsollwert (1111) und die PV-Grenze (1115) sind dort vermerkt, aber noch nicht gebaut.
+- Der Probelauf gilt unverändert auch für den Fernmodus.
+- Rückmeldung: boni127 (Forum).
+
 ## 0.99.7 (2026-12-15)
 
 - **Deye Zeitfenster: Das Lesen der Einstellungen wird bei einem Fehlschlag wiederholt** (bis zu dreimal je Leseblock). Der LAN-Stick verliert gelegentlich eine Antwort, dann brach das Einrichten mit „Einstellungen waren nicht lesbar“ ab (mehrmals am Tag gemeldet).

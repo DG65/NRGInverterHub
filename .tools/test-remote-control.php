@@ -392,6 +392,12 @@ $mb = new SimDeye(); $hub = hubFor(['rc_version' => 1, 'ctl_rc_mode' => 2]); $de
 ref_ok($mb->writes === [['multi', 1100, [0]]] && $hub->vars['ctl_rc_mode'][1] === 0, 'Deye: Modus 0 schreibt nur 1100 := 0');
 $mb = new SimDeye(); $mb->notAvailable = true; $hub = hubFor(); $deye->readSlow($mb, $hub);
 ref_ok($hub->vars['rc_available'][1] === false && $hub->vars['rc_version'][1] === 0, 'Deye: 1100 liest 0x0500: Fernmodus nicht verfügbar');
+$mb = new SimDeye(); $mb->regs[3][1100] = 0xFFFF; $hub = hubFor(); $deye->readSlow($mb, $hub);
+ref_ok($hub->vars['rc_available'][1] === true && $hub->vars['rc_status'][1] === 0 && $hub->vars['rc_active'][1] === false && $hub->vars['rc_rated_w'][1] === 10000, 'Deye: 1100 liest 0xFFFF (nie eingeschaltet): vorhanden, Status aus, Nennleistung gelesen');
+$mb = new SimDeye(); $mb->regs[3][1100] = 0xFFFF; $hub = hubFor(['rc_version' => 1, 'rc_rated_w' => 10000, 'ctl_rc_w' => 2000]); $deye->writeControl($mb, $hub, 'ctl_rc_mode', 2);
+ref_ok($hub->warn === [] && $mb->regs[3][1100] === 1 && $hub->vars['rc_active'][1] === true, 'Deye: Einschalten aus 0xFFFF: 1100 = 1, Fernmodus aktiv, keine Warnung');
+$mb = new SimDeye(); $mb->regs[3][1100] = 0xFFFF; $hub = hubFor(['rc_version' => 1, 'ctl_rc_mode' => 2]); $deye->writeControl($mb, $hub, 'ctl_rc_mode', 0);
+ref_ok($hub->warn === [] && $mb->regs[3][1100] === 0, 'Deye: Modus 0 schreibt 1100 := 0 (kein 0xFFFF zurück)');
 $mb = new SimDeye(); $mb->ignoreWrites = 99; $hub = hubFor(['rc_version' => 1]); $deye->writeControl($mb, $hub, 'ctl_rc_mode', 1);
 ref_ok(count($hub->warn) === 1 && !isset($hub->vars['ctl_rc_mode']) && count($mb->writes) === 8, 'Deye: Gerät übernimmt nichts: zwei Gesamtversuche (8 Schreibbefehle), Warnung, Anzeige bleibt');
 $mb = new SimDeye(); $mb->ignoreRegs = [1109]; $hub = hubFor(['rc_version' => 1, 'rc_rated_w' => 10000, 'ctl_rc_w' => 2000]); $deye->writeControl($mb, $hub, 'ctl_rc_mode', 2);
