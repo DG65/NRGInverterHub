@@ -1078,6 +1078,7 @@
       "Deye dry run: nothing to send, the device already matches.": "Deye Probelauf: nichts zu senden, das Gerät passt bereits.",
       "Deye dry run for %s: %s command(s)": "Deye Probelauf für %s: %s Befehl(e)",
       "mode %s": "Modus %s",
+      "Deye time of use: register(s) %s were changed on the device after the setup and stay as they are.": "Deye Zeitfenster: Register %s wurden nach dem Einrichten am Gerät geändert und bleiben so, wie sie sind.",
       "restoring the previous schedule": "das Zurückschreiben des bisherigen Zeitplans",
       "Let the EMS manage the time windows (only for devices without remote mode; untested)": "Zeitfenster durch das EMS verwalten (nur für Geräte ohne Fernmodus; ungetestet)",
       "This overwrites your time of use schedule with six fixed windows of 4 hours. The previous schedule is saved and restored when you switch this off again. There is no failsafe: if Symcon stops while grid charging is set, the inverter repeats it every day in that window.": "Damit wird dein Zeitplan durch sechs feste Fenster zu je 4 Stunden ersetzt. Der bisherige Zeitplan wird gesichert und beim Ausschalten zurückgeschrieben. Es gibt keinen Totmann: Fällt Symcon aus, während Netzladen gesetzt ist, wiederholt der Wechselrichter das täglich in diesem Fenster."

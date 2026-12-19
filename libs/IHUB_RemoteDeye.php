@@ -64,6 +64,7 @@ class IHUB_RemoteDeye implements IHUB_RemoteAdapter
                 'sign of register 1109: negative = charging, from the pull request of ha-solarman and a translation of the manufacturer description, not yet checked on our own device',
                 'register 1100 reads 0xFFFF on devices that have the function but never switched it on, 0x0500 means the function is missing',
                 'no grid connection point mode yet: the setpoint is register 1111, but register 1115 (PV limit) must be below 1000 or the device throttles PV',
+                'registers 1104, 1105 and 1109 keep their values after remote mode ends (Stefan, 19.12.2026): every switch-on writes all of them again, watchdog first and register 1100 last',
                 'document inconsistent for register 1104 (range 0..1, three values described)',
                 'only FC03 and FC16 are released',
                 'single-phase devices have no evidence for registers 1100 ff.',

@@ -57,7 +57,7 @@ ok($d && $mbx->get(174) === 3 && $mbx->get(128) === 100, "Typ 0x0005: Netzladen 
 
 // Probelauf: nichts senden, Befehle melden, Zustand und Sicherung unberührt (auch mit altem, halb eingerichtetem Zustand)
 $mbd = new SimTou(); $hd = new TouHub(); $hd->dry = true; $ad = new IHUB_RemoteDeyeTou($hd);
-$hd->state = $old = (string)json_encode(['setup' => true, 'mode' => 0, 'slot' => 2, 'backup' => [148 => 2305, 166 => 33]]);
+$hd->state = $old = (string)json_encode(['setup' => true, 'mode' => 0, 'slot' => 2, 'backup' => [148 => 2305, 166 => 33], 'written' => [148 => 100, 166 => 50]]);
 $regsBefore = $mbd->regs[3];
 [$d, $e] = send($ad, $mbd, 2, 5120);
 ok($d && $mbd->writes === [] && $mbd->regs[3] === $regsBefore && $hd->state === $old, "Probelauf sendet nichts $e");
@@ -128,6 +128,22 @@ $as->restore($mb, $e); $as->restore($mb, $e); $n = count($mb->writes); $as->rest
 ok(count($mb->writes) === $n && $hs->state !== '', 'nach drei Versuchen kein weiteres Schreiben');
 $mb->put(149, 500);
 ok($as->restore($mb, $e) && $hs->state === '', 'von Hand korrigiert: Sicherung wird aufgelöst');
+
+// Zurückschreiben nur, was noch von uns stammt (seit 0.99.9)
+$mb = new SimTou(); $hm = new TouHub(); $am = new IHUB_RemoteDeyeTou($hm);
+send($am, $mb, 0);
+$st = json_decode($hm->state, true);
+ok(($st['written'][149] ?? null) === 400 && ($st['written'][148] ?? null) === 0, 'Sicherung merkt die eigenen Werte');
+$mb->put(149, 530); $mb->put(155, 1000);                 // am Gerät nach dem Einrichten verstellt
+$mb->put(148, 0);
+ok($am->restore($mb, $e) && $hm->state === '', "Fremdes bleibt stehen, Sicherung aufgelöst $e");
+ok($mb->get(149) === 530 && $mb->get(155) === 1000, 'Fremd geänderte Register unangetastet');
+ok($mb->get(148) === 100 && $mb->get(150) === 900, 'eigene Register zurückgeschrieben');
+$ms = new SimTou(); $hl = new TouHub(); $al = new IHUB_RemoteDeyeTou($hl);
+send($al, $ms, 0);
+$leg = json_decode($hl->state, true); unset($leg['written']); $hl->state = (string)json_encode($leg);   // Sicherung aus 0.99.0 bis 0.99.8
+$ms->writes = [];
+ok($al->restore($ms, $e) && $ms->writes === [] && $hl->state === '' && count($hl->log) === 1, 'Sicherung ohne Angabe: nichts zurückgeschrieben, gemeldet');
 
 // Probelauf im Fernmodus 1100 (seit 0.99.5)
 $mb = new SimTou(); $hr = new TouHub(); $hr->dry = true;

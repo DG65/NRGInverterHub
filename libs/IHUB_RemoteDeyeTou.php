@@ -308,6 +308,8 @@ class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
         $mode = (int)$req['mode'];
         $state = [
             'backup'  => $old['backup'] ?? $cap['regs'],   // Stand VOR dem ersten Schreiben
+            // Was wir selbst gesetzt haben (letzter Sollwert je Register): nur das schreibt restore() zurück, Fremdes bleibt stehen.
+            'written' => array_replace($old['written'] ?? [], $want),
             'setup'   => true,
             'mode'    => $mode,
             'slot'    => $cap['slot'],
@@ -403,11 +405,23 @@ class IHUB_RemoteDeyeTou implements IHUB_RemoteAdapter, IHUB_RemotePreparing
             $err = IHUB_Text::t('Deye time of use: the settings could not be read, nothing was written.');
             return false;
         }
+        // Nur Register zurückschreiben, die noch auf unserem eigenen Wert stehen. Hat jemand sie seitdem am Gerät geändert (Deye-Anzeige,
+        // eigenes Skript), bleibt seine Einstellung. Eine Sicherung ohne diese Angabe (vor 0.99.9) schreibt nichts zurück.
+        $written = is_array($st['written'] ?? null) ? $st['written'] : [];
         $want = [];
+        $kept = [];
         foreach (array_merge(range(172, 177), range(166, 171), range(148, 159), [128, 130, 146]) as $reg) {
-            if (isset($backup[$reg])) {
-                $want[$reg] = (int)$backup[$reg];
+            if (!isset($backup[$reg]) || (int)$backup[$reg] === $cur[$reg]) {
+                continue;
             }
+            if (isset($written[$reg]) && (int)$written[$reg] === $cur[$reg]) {
+                $want[$reg] = (int)$backup[$reg];
+            } else {
+                $kept[] = $reg;
+            }
+        }
+        if ($kept !== []) {
+            $this->hub->LogDryRun([IHUB_Text::t('Deye time of use: register(s) %s were changed on the device after the setup and stay as they are.', implode(', ', $kept))]);
         }
         if ($this->dryRun()) {
             $this->report(self::steps($want, $cur), $cur, IHUB_Text::t('restoring the previous schedule'));

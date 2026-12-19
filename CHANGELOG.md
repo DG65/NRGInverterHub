@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.99.9 (2026-12-19)
+
+- **Deye Zeitfenster: Beim Ausschalten wird nur zurückgeschrieben, was noch von uns stammt.** Die Sicherung merkt sich jetzt zusätzlich die Werte, die das Modul selbst gesetzt hat. Register, die seitdem am Gerät geändert wurden (Anzeige, eigenes Skript), bleiben unangetastet und werden im Meldungsfenster genannt. Bisher hätte das Modul den alten Stand überschrieben (Fund: boni127, Zeitplan von 01:00 und 12000 W gegen 01:30 und 1000 W am Gerät).
+- Eine Sicherung aus 0.99.0 bis 0.99.8 enthält diese Angabe nicht: Sie schreibt nichts zurück, wird aufgelöst und das steht im Meldungsfenster.
+- Der Probelauf meldet die übersprungenen Register ebenfalls.
+- Rückmeldung: boni127 (Forum).
+- Deye Fernmodus: Hinweis ergänzt, dass die Register 1104, 1105 und 1109 nach dem Ende des Fernmodus ihre Werte behalten (Beobachtung power1625 am 19.12.2026). Das Modul schreibt beim Einschalten ohnehin alle neu, zuerst den Watchdog (1101) und zuletzt 1100; am Verhalten ändert sich nichts.
+
 ## 0.99.8 (2026-12-18)
 
 - **Deye: Register 1100 mit dem Wert 65535 (0xFFFF) gilt jetzt als „Fernmodus vorhanden, noch nie eingeschaltet“.** Bisher galt er als „nicht vorhanden“. Nach dem Bericht im Akkudoktor-Forum (SUN-12K-SG04LP3-EU, LV-Firmware 1151 und 1172, HV 1077) zeigt 0xFFFF, dass die Funktion da ist; nur 0x0500 heißt „fehlt“ (LV 1135 und 1147). Alles andere über 3 bleibt ungültig.
