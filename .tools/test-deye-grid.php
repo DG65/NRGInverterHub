@@ -40,6 +40,13 @@ ref_ok($hub->vars['meter_total'][1] === 500.0, 'Einspeisung am Gerät (−500 W)
 $hub = new RefHub(['GroupGrid' => false]); $d->readFast($mb, $hub);
 ref_ok(!isset($hub->vars['meter_total']), 'ohne Gruppe Netz: nichts geschrieben');
 
+echo "Deye: Batterietemperatur 586 mit Offset 1000\n";
+foreach ([[1190, 19.0], [1000, 0.0], [850, -15.0], [1253, 25.3]] as [$raw, $want]) {
+    $mb = new RefMb(1); $mb->auto = 'pos'; $mb->set(3, 586, [$raw, 5200, 55, 0, 100, 0]);
+    $hub = new RefHub(); $d->readFast($mb, $hub);
+    ref_ok(abs($hub->vars['bat_temp'][1] - $want) < 1e-9, "Rohwert $raw = $want °C (Offset 1000, nicht Rohwert/10)");
+}
+
 echo "GetFunctions: gridPowerID und mpptPowerIDs\n";
 $r = fn_ids('deye', ['meter_total', 'pv1_power', 'pv2_power', 'pv1_curr', 'pv2_curr', 'pv1_volt', 'pv2_volt']);
 ref_ok($r['gridPowerID'] === idOf('meter_total'), 'Deye: gridPowerID = meter_total');

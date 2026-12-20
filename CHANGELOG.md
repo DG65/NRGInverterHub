@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.99.11 (2026-12-20)
+
+- **Deye: Die Batterietemperatur war um 100 °C zu hoch.** Register 586 liefert 0,1 °C mit Offset 1000 (1000 = 0 °C, Bereich 0 bis 3000, wie bei den anderen Temperaturen des Geräts). Das Modul hat den Rohwert nur durch 10 geteilt: 1190 wurde als 119 °C gemeldet statt als 19 °C. Jetzt wird 1000 abgezogen, auch Werte unter 0 °C stimmen. Fund: boni127 (Forum).
+
 ## 0.99.10 (2026-12-20)
 
 - **Deye Fernmodus: Ziel-SOC.** Im Modus 2 („Akku ±W“) schreibt das Modul jetzt die Akku-Regelung 1105 = 5 („Leistung bis zum Ziel-SOC“) und das Ziel in Register 1110 (0,1 %), wenn eine SOC-Grenze gesetzt ist: beim Laden gilt die obere Grenze (1 bis 99 %), beim Entladen die untere (1 bis 100 %). Ohne passende Grenze bleibt es bei 1105 = 2. „Halten“ ignoriert die Grenzen. Das Ziel wird vor der Regelart geschrieben, der Fernmodus (1100) zuletzt; das Rücklesen prüft 1105 und 1110.

@@ -154,7 +154,8 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
         }
 
         if ($hub->GetPropBool('GroupBat') && $bat !== null) {
-            $hub->SetVarFloat('bat_temp', $mb->s16($bat, 0) / 10.0);
+            // Register 586: 0,1 °C mit Offset 1000 (Bereich 0..3000, 1000 = 0 °C; Fund boni127 20.12.2026: 1190 war als 119 °C angekommen)
+            $hub->SetVarFloat('bat_temp', ($mb->u16($bat, 0) - 1000) / 10.0);
             $hub->SetVarFloat('bat_volt', $mb->u16($bat, 1) / 100.0);
             $hub->SetVarInt('bat_soc',    $mb->u16($bat, 2));
             $hub->SetVarFloat('bat_curr', $mb->s16($bat, 5) / 100.0);
