@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.99.10 (2026-12-20)
+
+- **Deye Fernmodus: Ziel-SOC.** Im Modus 2 („Akku ±W“) schreibt das Modul jetzt die Akku-Regelung 1105 = 5 („Leistung bis zum Ziel-SOC“) und das Ziel in Register 1110 (0,1 %), wenn eine SOC-Grenze gesetzt ist: beim Laden gilt die obere Grenze (1 bis 99 %), beim Entladen die untere (1 bis 100 %). Ohne passende Grenze bleibt es bei 1105 = 2. „Halten“ ignoriert die Grenzen. Das Ziel wird vor der Regelart geschrieben, der Fernmodus (1100) zuletzt; das Rücklesen prüft 1105 und 1110.
+- Von Hand am Gerät bestätigt (Stefan, Forum): Laden (1109 = −100: 1,19 kW) und Entladen (+100: 1,2 kW), 1105 = 3 und 5 mit Ziel-SOC in 1110 (870 = 87 %). Über das Modul selbst ist der neue Weg noch nicht gefahren. Die Regelart 1105 = 3 (nur Ziel-SOC, Leistung aus den Gerätegrenzen 108/109) wird nicht geschrieben.
+- Unbekannt: was das Gerät tut, wenn das Ziel auf der „falschen“ Seite des aktuellen SOC liegt (Laden mit Ziel unter dem Ladestand). Bitte zuerst mit einem sinnvollen Ziel testen.
+- Texte im Adapter nachgezogen: Vorzeichen und Einheit von Register 1109 sind am Gerät bestätigt (Stefan, Detlev).
+
 ## 0.99.9 (2026-12-19)
 
 - **Deye Zeitfenster: Beim Ausschalten wird nur zurückgeschrieben, was noch von uns stammt.** Die Sicherung merkt sich jetzt zusätzlich die Werte, die das Modul selbst gesetzt hat. Register, die seitdem am Gerät geändert wurden (Anzeige, eigenes Skript), bleiben unangetastet und werden im Meldungsfenster genannt. Bisher hätte das Modul den alten Stand überschrieben (Fund: boni127, Zeitplan von 01:00 und 12000 W gegen 01:30 und 1000 W am Gerät).

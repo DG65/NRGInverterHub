@@ -36,7 +36,7 @@ $X = [
     // Deye
     [$Y, [['$v = (int)round(-$watts / $ratedW * 1000);', '$v = (int)round(-$watts / $ratedW * 100);']], 'Deye: falsche Skalierung (nicht 0,1 %)'],
     [$Y, [['$v = (int)round(-$watts / $ratedW * 1000);', '$v = (int)round($watts / $ratedW * 1000);']], 'Deye: Vorzeichen nicht gedreht'],
-    [$Y, [["['fc' => 16, 'addr' => self::REG_MODE, 'words' => [1], 'afterUs' => 0],", '']], 'Deye: Fernmodus wird nicht eingeschaltet'],
+    [$Y, [["\$steps[] = ['fc' => 16, 'addr' => self::REG_MODE, 'words' => [1], 'afterUs' => 0];", '']], 'Deye: Fernmodus wird nicht eingeschaltet'],
     [$Y, [['max(self::WATCHDOG_MIN_S, min(self::WATCHDOG_MAX_S, $s))', '$s']], 'Deye: Watchdog nicht begrenzt'],
     [$Y, [['const WATCHDOG_DEFAULT_S = 60;', 'const WATCHDOG_DEFAULT_S = 600;']], 'Deye: Watchdog-Vorgabe geändert'],
     [$Y, [['if ($mode !== 2 || $ratedW <= 0) {', 'if ($ratedW <= 0) {']], 'Deye: Halten schreibt die gemerkte Leistung'],

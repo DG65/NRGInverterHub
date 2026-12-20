@@ -290,6 +290,8 @@ foreach ($adapters as $name => $A) {
     $drv->writeControl($mb, $hub, 'ctl_rc_grid_charge', 1); $drv->writeControl($mb, $hub, 'ctl_rc_soc_max', 80); $drv->writeControl($mb, $hub, 'ctl_rc_soc_min', 20);
     if ($info['gridCharge'] && $info['socWindow']) {
         ref_ok($hub->warn === [] && $hub->vars['ctl_rc_grid_charge'][1] === 1 && $hub->vars['ctl_rc_soc_max'][1] === 80 && $hub->vars['ctl_rc_soc_min'][1] === 20, "$name: Netzladen und SOC-Fenster werden gemerkt");
+    } elseif (!$info['gridCharge'] && $info['socWindow']) {
+        ref_ok(count($hub->warn) === 1 && !isset($hub->vars['ctl_rc_grid_charge']) && $hub->vars['ctl_rc_soc_max'][1] === 80 && $hub->vars['ctl_rc_soc_min'][1] === 20, "$name: SOC-Grenzen werden gemerkt, Netzladen abgelehnt statt still ignoriert (1 Warnung)");
     } elseif ($info['gridCharge'] && !$info['socWindow']) {
         ref_ok(count($hub->warn) === 2 && $hub->vars['ctl_rc_grid_charge'][1] === 1 && !isset($hub->vars['ctl_rc_soc_max']), "$name: Netzladen wird gemerkt, SOC-Fenster abgelehnt statt still ignoriert (2 Warnungen)");
     } else {
@@ -384,6 +386,18 @@ $deye->writeControl($mb, $hub, 'ctl_rc_mode', 2);
 ref_ok($mb->writes === [] && count($hub->warn) === 1 && !isset($hub->vars['ctl_rc_mode']), 'Deye: Nennleistung unbekannt: Modus 2 nicht geschrieben (keine Umrechnung möglich), Warnung');
 $mb = new SimDeye(); $hub = hubFor(['rc_version' => 1, 'rc_rated_w' => 10000, 'ctl_rc_w' => 5000]); $deye->writeControl($mb, $hub, 'ctl_rc_mode', 1);
 ref_ok($mb->writes[2][2] === [0] && $hub->warn === [] && $hub->vars['ctl_rc_mode'][1] === 1, 'Deye: Halten schreibt 0 in 1109, auch bei gemerkter Leistung (Nennleistung bekannt)');
+// Ziel-SOC (seit 0.99.10): 1105 = 5 mit 1110 in 0,1 %
+$mb = new SimDeye(); $hub = hubFor(['rc_version' => 1, 'rc_rated_w' => 10000, 'ctl_rc_w' => 2000, 'ctl_rc_soc_max' => 87, 'ctl_rc_soc_min' => 30]); $deye->writeControl($mb, $hub, 'ctl_rc_mode', 2);
+ref_ok($hub->warn === [] && $mb->order === [1101, 1110, 1104, 1109, 1100] && $mb->writes[1][2] === [870] && $mb->writes[2][2] === [1, 5], 'Deye: Laden mit oberer Grenze 87 %: 1110 = 870 vor 1104/1105 = 1/5, Fernmodus zuletzt');
+$mb = new SimDeye(); $hub = hubFor(['rc_version' => 1, 'rc_rated_w' => 10000, 'ctl_rc_w' => -2000, 'ctl_rc_soc_max' => 87, 'ctl_rc_soc_min' => 30]); $deye->writeControl($mb, $hub, 'ctl_rc_mode', 2);
+ref_ok($hub->warn === [] && $mb->writes[1][2] === [300] && $mb->writes[2][2] === [1, 5] && $mb->writes[3][2] === [200], 'Deye: Entladen mit unterer Grenze 30 %: 1110 = 300, 1105 = 5, 1109 = +200');
+$mb = new SimDeye(); $hub = hubFor(['rc_version' => 1, 'rc_rated_w' => 10000, 'ctl_rc_w' => 2000, 'ctl_rc_soc_max' => 100, 'ctl_rc_soc_min' => 30]); $deye->writeControl($mb, $hub, 'ctl_rc_mode', 2);
+ref_ok($mb->order === [1101, 1104, 1109, 1100] && $mb->writes[1][2] === [1, 2], 'Deye: Laden ohne passende Grenze (obere = 100): 1105 = 2, 1110 nicht geschrieben');
+$mb = new SimDeye(); $hub = hubFor(['rc_version' => 1, 'rc_rated_w' => 10000, 'ctl_rc_w' => 2000, 'ctl_rc_soc_max' => 87]); $deye->writeControl($mb, $hub, 'ctl_rc_mode', 1);
+ref_ok($mb->order === [1101, 1104, 1109, 1100] && $mb->writes[1][2] === [1, 2] && $mb->writes[2][2] === [0], 'Deye: Halten ignoriert die SOC-Grenzen (1105 = 2, 1109 = 0)');
+$mb = new SimDeye(); $hub = hubFor(['rc_version' => 1, 'rc_rated_w' => 10000, 'ctl_rc_w' => 2000, 'ctl_rc_soc_max' => 87]); $mb->regs[3][1105] = 2;
+$deye->writeControl($mb, $hub, 'ctl_rc_mode', 2);
+ref_ok($mb->regs[3][1110] === 870 && $mb->regs[3][1105] === 5 && $hub->warn === [], 'Deye: Rücklesen bestätigt 1105 = 5 und 1110 = 870');
 $mb = new SimDeye(); $hub = hubFor(['rc_version' => 1, 'ctl_rc_failsafe_sec' => 5]); $deye->writeControl($mb, $hub, 'ctl_rc_mode', 1);
 ref_ok($mb->writes[0][2] === [10], 'Deye: Watchdog 5 s auf 10 s (Untergrenze) angehoben, nie 0xFFFF');
 $mb = new SimDeye(); $hub = hubFor(['rc_version' => 1, 'ctl_rc_failsafe_sec' => 99999]); $deye->writeControl($mb, $hub, 'ctl_rc_mode', 1);
