@@ -615,7 +615,9 @@ class InverterHub extends IPSModule
         } catch (Throwable $e) {
             if ($this->ReadPropertyString('ConnectionType') === 'kostal_http') { $this->SetStatus(201); }
             $msg = IHUB_Text::t('⚠️ Connection failed: %s', $e->getMessage());
-            $this->LogReadProblem($msg);
+            if (!$this->QuietOffline()) {
+                $this->LogReadProblem($msg);
+            }
             $this->CountReadFailure();
             return $msg;
         }
@@ -681,6 +683,34 @@ class InverterHub extends IPSModule
 
     // Direkte Verbindung ueber IP: Gateway, MQTT und Kostal-HTTP melden ihren Zustand selbst.
     const UNREACHABLE_AFTER = 3;
+    // Reine PV-Wechselrichter (ohne Batterie) antworten ohne Erzeugung oft nicht, sie schlafen (Fund sieckendieck, Growatt, 20.12.2026).
+    // Dann gibt es weder Status 201 noch eine Meldung, solange der letzte PV-Wert klein war und die Stille nicht laenger als
+    // QUIET_OFFLINE_MAX_S dauert (danach meldet das Modul wie bisher: ein Geraet, das am naechsten Tag nicht zurueckkommt, hat ein Problem).
+    const QUIET_OFFLINE_PV_W = 100;
+    const QUIET_OFFLINE_MAX_S = 72000;   // 20 Stunden
+
+    private function QuietOffline(): bool
+    {
+        if (!$this->CountsReadFailures()) {
+            return false;
+        }
+        $since = (int)$this->GetBuffer('FailSince');
+        if ($since > 0 && time() - $since > self::QUIET_OFFLINE_MAX_S) {
+            return false;
+        }
+        $pv = $this->FindVarByIdent('pv_total');
+        if (!$pv || (int)IPS_GetVariable($pv)['VariableUpdated'] <= 0) {
+            return false;   // nie ein Wert gelesen (neue Instanz, falsche Adresse): nicht verschweigen
+        }
+        if ((float)GetValue($pv) > self::QUIET_OFFLINE_PV_W) {
+            return false;   // zuletzt wurde erzeugt: ein Ausfall mitten am Tag
+        }
+        $soc = $this->FindVarByIdent('bat_soc');
+        if ($soc && (float)GetValue($soc) > 0) {
+            return false;   // Hybrid mit Batterie bleibt ansprechbar
+        }
+        return true;
+    }
 
     private function CountsReadFailures(): bool
     {
@@ -700,7 +730,7 @@ class InverterHub extends IPSModule
             $this->SetBuffer('FailSince', (string)time());
         }
         $this->SetBuffer('FailCount', (string)min($count, self::UNREACHABLE_AFTER));
-        if ($count < self::UNREACHABLE_AFTER) {
+        if ($count < self::UNREACHABLE_AFTER || $this->QuietOffline()) {
             return;
         }
         $this->SetStatus(201);

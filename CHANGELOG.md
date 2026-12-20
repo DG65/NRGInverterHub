@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.99.12 (2026-12-20)
+
+- **Schlafende PV-Wechselrichter lösen keine Meldung „nicht erreichbar“ mehr aus.** Reine PV-Wechselrichter ohne Batterie antworten ohne Erzeugung oft nicht, nur Hybride mit Batterie bleiben ansprechbar. Seit 0.99.6 stand die Instanz deshalb jeden Abend auf Status 201 mit der Meldung „Hat sich die Adresse geändert?“ (Rückmeldung sieckendieck, Growatt). Jetzt bleibt es still, wenn das Gerät keine Batterie meldet (kein SOC über 0), der letzte PV-Wert höchstens 100 W betrug und überhaupt schon einmal ein PV-Wert gelesen wurde. „connected“ steht in dieser Zeit auf „falsch“, die Messwerte bleiben auf dem letzten Stand.
+- **Das Schweigen hat eine Grenze:** Antwortet das Gerät länger als 20 Stunden nicht, meldet das Modul wie bisher (Status 201 und Meldung). Ein Ausfall mitten am Tag (letzter PV-Wert über 100 W), ein Hybrid mit Batterie und eine neue Instanz ohne Messwert melden unverändert nach drei Fehlzyklen.
+- Grenze, offen benannt: Ändert sich die Adresse am Abend, bei geringer Erzeugung, erscheint die Meldung erst nach bis zu 20 Stunden.
+
 ## 0.99.11 (2026-12-20)
 
 - **Deye: Die Batterietemperatur war um 100 °C zu hoch.** Register 586 liefert 0,1 °C mit Offset 1000 (1000 = 0 °C, Bereich 0 bis 3000, wie bei den anderen Temperaturen des Geräts). Das Modul hat den Rohwert nur durch 10 geteilt: 1190 wurde als 119 °C gemeldet statt als 19 °C. Jetzt wird 1000 abgezogen, auch Werte unter 0 °C stimmen. Fund: boni127 (Forum).

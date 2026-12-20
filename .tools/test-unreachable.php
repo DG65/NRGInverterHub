@@ -38,7 +38,11 @@ class IPSModule
     public function SetTimerInterval($n, $v) { }
 }
 foreach (['KL_MESSAGE' => 10201, 'KL_WARNING' => 10204, 'KL_ERROR' => 10206, 'KL_NOTIFY' => 10203, 'KR_READY' => 10103] as $c => $v) { define($c, $v); }
-function IPS_GetChildrenIDs($p) { return []; }
+$GLOBALS['VARS'] = [];   // ident => [id, wert, aktualisiert]
+function IPS_GetChildrenIDs($p) { return $p === 1 ? array_values(array_map(fn($v) => $v[0], $GLOBALS['VARS'])) : []; }
+function IPS_GetObject($id) { foreach ($GLOBALS['VARS'] as $i => $v) { if ($v[0] === $id) { return ['ObjectIdent' => $i, 'ObjectType' => 2]; } } return ['ObjectIdent' => '', 'ObjectType' => 2]; }
+function IPS_GetVariable($id) { foreach ($GLOBALS['VARS'] as $v) { if ($v[0] === $id) { return ['VariableUpdated' => $v[2]]; } } return ['VariableUpdated' => 0]; }
+function GetValue($id) { foreach ($GLOBALS['VARS'] as $v) { if ($v[0] === $id) { return $v[1]; } } return 0; }
 function IPS_SemaphoreEnter($n, $ms) { return true; }
 function IPS_SemaphoreLeave($n) { return true; }
 require_once dirname(__DIR__) . '/InverterHub/module.php';
@@ -70,4 +74,31 @@ $h->ReadFast(); $h->ReadFast();
 check('danach zaehlt es wieder von vorn', $h->status === 102);
 $h->ReadFast();
 check('und erreicht erneut 201', $h->status === 201);
+
+// --- Schlafende PV-Wechselrichter (ohne Batterie) bleiben still, alles andere meldet wie bisher ---
+function sleeper(array $vars, ?int $failSinceAgo = null): InverterHub
+{
+    $GLOBALS['VARS'] = $vars;
+    $h = new InverterHub(1);
+    $h->props = ['Active' => true, 'Manufacturer' => 'goodwe', 'ConnectionType' => 'tcp', 'Host' => '127.0.0.1', 'Port' => freePort(), 'UnitID' => 247, 'UnitId' => 247, 'IntervalFast' => 5];
+    if ($failSinceAgo !== null) { $h->buf['FailSince'] = (string)(time() - $failSinceAgo); $h->buf['FailCount'] = '2'; }
+    for ($i = 0; $i < 6; $i++) { $h->ReadFast(); }
+    return $h;
+}
+$now = time();
+echo "Schlafende PV-Wechselrichter\n";
+$h = sleeper(['pv_total' => [101, 30.0, $now - 3600]]);
+check('PV-Wechselrichter, letzter Wert 30 W: kein Status 201, keine Meldung', $h->status === 102 && $count($h, 'reachable') === 0 && $count($h, 'Connection failed') === 0);
+$h = sleeper(['pv_total' => [101, 3000.0, $now - 60]]);
+check('letzter Wert 3000 W (Ausfall mitten am Tag): Status 201', $h->status === 201 && $count($h, 'reachable') === 1);
+$h = sleeper(['pv_total' => [101, 30.0, $now - 3600], 'bat_soc' => [102, 55.0, $now - 3600]]);
+check('Hybrid mit Batterie (SOC 55 %): Status 201 wie bisher', $h->status === 201);
+$h = sleeper(['pv_total' => [101, 0.0, 0]]);
+check('nie ein Wert gelesen (neue Instanz): Status 201', $h->status === 201);
+$h = sleeper([]);
+check('ohne PV-Variable: Status 201', $h->status === 201);
+$h = sleeper(['pv_total' => [101, 30.0, $now - 3600]], 72000 + 600);
+check('schweigt seit mehr als 20 Stunden: Status 201 und Meldung', $h->status === 201 && $count($h, 'reachable') === 1);
+$h = sleeper(['pv_total' => [101, 30.0, $now - 3600]], 3600);
+check('schweigt seit einer Stunde: weiter still', $h->status === 102 && $count($h, 'reachable') === 0);
 exit($fails ? 1 : 0);
