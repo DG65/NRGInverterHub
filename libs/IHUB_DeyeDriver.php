@@ -108,6 +108,15 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
         $freq   = $mb->readHolding(638, 1);
         $load   = $mb->readHolding(650, 4);   // 650-653
 
+        // Hochvoltgeräte (Register 0 = HV) liefern Leistungen in 10 W und die Batteriespannung in 0,1 V (Fund slawa, SUN-15K-SG01HP3).
+        // Antwortet Register 0 nicht, bleiben diese Werte stehen, statt falsch skaliert zu werden.
+        $reg0 = $mb->readHolding(0, 1);
+        $hv = $reg0 !== null && IHUB_RemoteDeyeTou::deviceType($mb->u16($reg0, 0)) === IHUB_RemoteDeyeTou::TYPE_HV;
+        $unit = $hv ? 10 : 1;
+        if ($reg0 === null) {
+            $pv = null;
+        }
+
         $ok = ($status !== null);
         $hub->SetVarBool('connected', $ok);
         if (!$ok) {
@@ -116,12 +125,14 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
 
         $hub->SetVarInt('status', $mb->u16($status, 0));
 
-        $pv1w = ($pv !== null) ? $mb->s16($pv, 0) : 0;
-        $pv2w = ($pv !== null) ? $mb->s16($pv, 1) : 0;
-        $hub->SetVarFloat('pv_total', (float)($pv1w + $pv2w));
+        $pv1w = ($pv !== null) ? $mb->s16($pv, 0) * $unit : 0;
+        $pv2w = ($pv !== null) ? $mb->s16($pv, 1) * $unit : 0;
+        if ($reg0 !== null) {
+            $hub->SetVarFloat('pv_total', (float)($pv1w + $pv2w));
+        }
 
-        if ($bat !== null) {
-            $hub->SetVarFloat('bat_power', (float)$mb->s16($bat, 4));
+        if ($bat !== null && $reg0 !== null) {
+            $hub->SetVarFloat('bat_power', (float)($mb->s16($bat, 4) * $unit));
         }
 
         if ($hub->GetPropBool('GroupPV') && $pv !== null) {
@@ -156,7 +167,9 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
         if ($hub->GetPropBool('GroupBat') && $bat !== null) {
             // Register 586: 0,1 °C mit Offset 1000 (Bereich 0..3000, 1000 = 0 °C; Fund boni127 20.12.2026: 1190 war als 119 °C angekommen)
             $hub->SetVarFloat('bat_temp', ($mb->u16($bat, 0) - 1000) / 10.0);
-            $hub->SetVarFloat('bat_volt', $mb->u16($bat, 1) / 100.0);
+            if ($reg0 !== null) {
+                $hub->SetVarFloat('bat_volt', $mb->u16($bat, 1) / ($hv ? 10.0 : 100.0));
+            }
             $hub->SetVarInt('bat_soc',    $mb->u16($bat, 2));
             $hub->SetVarFloat('bat_curr', $mb->s16($bat, 5) / 100.0);
         }
@@ -180,23 +193,27 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
         if (!$hub->GetPropBool('GroupEnergy')) {
             return;
         }
-        $e1 = $mb->readHolding(514, 11); // 514-524 (mit Lücken)
+        // Gesamtzähler: niederes Wort zuerst. Nur 16 Bit gelesen liefen sie bei 6553,5 kWh über.
+        $total = function ($blk, $off) use ($mb) {
+            return $mb->u16($blk, $off) + 65536 * $mb->u16($blk, $off + 1);
+        };
+        $e1 = $mb->readHolding(514, 12); // 514-525, Gesamtzähler 32 Bit (niederes Wort zuerst)
         if ($e1 !== null) {
             $hub->SetVarFloat('e_charge_day',   $mb->u16($e1, 0) / 10.0);
             $hub->SetVarFloat('e_disch_day',    $mb->u16($e1, 1) / 10.0);
-            $hub->SetVarFloat('e_charge_total', $mb->u16($e1, 2) / 10.0);
-            $hub->SetVarFloat('e_disch_total',  $mb->u16($e1, 4) / 10.0);
+            $hub->SetVarFloat('e_charge_total', $total($e1, 2) / 10.0);
+            $hub->SetVarFloat('e_disch_total',  $total($e1, 4) / 10.0);
             $hub->SetVarFloat('e_buy_day',      $mb->u16($e1, 6) / 10.0);
             $hub->SetVarFloat('e_sell_day',     $mb->u16($e1, 7) / 10.0);
-            $hub->SetVarFloat('e_buy_total',    $mb->u16($e1, 8) / 10.0);
-            $hub->SetVarFloat('e_sell_total',   $mb->u16($e1, 10) / 10.0);
+            $hub->SetVarFloat('e_buy_total',    $total($e1, 8) / 10.0);
+            $hub->SetVarFloat('e_sell_total',   $total($e1, 10) / 10.0);
         }
-        $e2 = $mb->readHolding(526, 9); // 526-534 (mit Lücken)
+        $e2 = $mb->readHolding(526, 10); // 526-535
         if ($e2 !== null) {
             $hub->SetVarFloat('e_load_day',   $mb->u16($e2, 0) / 10.0);
-            $hub->SetVarFloat('e_load_total', $mb->u16($e2, 1) / 10.0);
+            $hub->SetVarFloat('e_load_total', $total($e2, 1) / 10.0);
             $hub->SetVarFloat('e_pv_day',     $mb->u16($e2, 3) / 10.0);
-            $hub->SetVarFloat('e_pv_total',   $mb->u16($e2, 8) / 10.0);
+            $hub->SetVarFloat('e_pv_total',   $total($e2, 8) / 10.0);
         }
     }
 

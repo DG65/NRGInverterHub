@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.99.14 (2026-12-23)
+
+- **Deye Hochvolt: Leistungen und Batteriespannung waren falsch.** Das Modul hat die Niedervolt-Skalierung verwendet. Hochvolt wird jetzt über Register 0 erkannt: PV- und Batterieleistung × 10, Batteriespannung in 0,1 V. Fund: slawa (Forum), SUN-15K-SG01HP3.
+- **Deye: Die Gesamtzähler werden mit 32 Bit gelesen.** Bisher nur 16 Bit, sie wären bei 6553,5 kWh übergelaufen.
+- Noch offen: Bei Hochvolt-Geräten ab Firmware 1098 liefern die Energiezähler ganze kWh und werden vom Modul noch um den Faktor 10 zu klein angezeigt.
+
 ## 0.99.13 (2026-12-23)
 
 - **Fronius Verto Plus: Die Batterieleistung war falsch.** Das Modul hat in SunSpec Model 160 höchstens vier Module gelesen und Modul 3 als Laden, Modul 4 als Entladen genommen (Belegung des GEN24). Beim Verto Plus ist Modul 3 der dritte PV-Eingang: Die Ladeleistung erschien als Entladung, die Entladung fehlte. Jetzt werden bis zu fünf Module gelesen und Laden/Entladen am Modulnamen erkannt (`StCha`, `StDisCha`). Ohne diese Namen gilt die bisherige Belegung. Fund: micheljarre (Forum).
