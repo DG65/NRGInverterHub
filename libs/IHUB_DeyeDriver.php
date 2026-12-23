@@ -193,27 +193,43 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
         if (!$hub->GetPropBool('GroupEnergy')) {
             return;
         }
+        // Hochvolt ab Firmware 1098 (Register 15, BCD-artig: 0x1098) zählt in ganzen kWh, sonst 0,1 kWh (Fund slawa, so auch kbialek).
+        // Ist Gerätetyp oder Firmware nicht lesbar, bleiben die Zähler stehen: ein falscher Faktor verfälscht das Archiv.
+        $reg0 = $mb->readHolding(0, 1);
+        if ($reg0 === null) {
+            return;
+        }
+        $div = 10.0;
+        if (IHUB_RemoteDeyeTou::deviceType($mb->u16($reg0, 0)) === IHUB_RemoteDeyeTou::TYPE_HV) {
+            $fw = $mb->readHolding(15, 1);
+            if ($fw === null) {
+                return;
+            }
+            if ($mb->u16($fw, 0) >= 0x1098) {
+                $div = 1.0;
+            }
+        }
         // Gesamtzähler: niederes Wort zuerst. Nur 16 Bit gelesen liefen sie bei 6553,5 kWh über.
         $total = function ($blk, $off) use ($mb) {
             return $mb->u16($blk, $off) + 65536 * $mb->u16($blk, $off + 1);
         };
         $e1 = $mb->readHolding(514, 12); // 514-525, Gesamtzähler 32 Bit (niederes Wort zuerst)
         if ($e1 !== null) {
-            $hub->SetVarFloat('e_charge_day',   $mb->u16($e1, 0) / 10.0);
-            $hub->SetVarFloat('e_disch_day',    $mb->u16($e1, 1) / 10.0);
-            $hub->SetVarFloat('e_charge_total', $total($e1, 2) / 10.0);
-            $hub->SetVarFloat('e_disch_total',  $total($e1, 4) / 10.0);
-            $hub->SetVarFloat('e_buy_day',      $mb->u16($e1, 6) / 10.0);
-            $hub->SetVarFloat('e_sell_day',     $mb->u16($e1, 7) / 10.0);
-            $hub->SetVarFloat('e_buy_total',    $total($e1, 8) / 10.0);
-            $hub->SetVarFloat('e_sell_total',   $total($e1, 10) / 10.0);
+            $hub->SetVarFloat('e_charge_day',   $mb->u16($e1, 0) / $div);
+            $hub->SetVarFloat('e_disch_day',    $mb->u16($e1, 1) / $div);
+            $hub->SetVarFloat('e_charge_total', $total($e1, 2) / $div);
+            $hub->SetVarFloat('e_disch_total',  $total($e1, 4) / $div);
+            $hub->SetVarFloat('e_buy_day',      $mb->u16($e1, 6) / $div);
+            $hub->SetVarFloat('e_sell_day',     $mb->u16($e1, 7) / $div);
+            $hub->SetVarFloat('e_buy_total',    $total($e1, 8) / $div);
+            $hub->SetVarFloat('e_sell_total',   $total($e1, 10) / $div);
         }
         $e2 = $mb->readHolding(526, 10); // 526-535
         if ($e2 !== null) {
-            $hub->SetVarFloat('e_load_day',   $mb->u16($e2, 0) / 10.0);
-            $hub->SetVarFloat('e_load_total', $total($e2, 1) / 10.0);
-            $hub->SetVarFloat('e_pv_day',     $mb->u16($e2, 3) / 10.0);
-            $hub->SetVarFloat('e_pv_total',   $total($e2, 8) / 10.0);
+            $hub->SetVarFloat('e_load_day',   $mb->u16($e2, 0) / $div);
+            $hub->SetVarFloat('e_load_total', $total($e2, 1) / $div);
+            $hub->SetVarFloat('e_pv_day',     $mb->u16($e2, 3) / $div);
+            $hub->SetVarFloat('e_pv_total',   $total($e2, 8) / $div);
         }
     }
 

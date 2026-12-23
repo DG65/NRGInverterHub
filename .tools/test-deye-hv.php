@@ -57,9 +57,20 @@ $none = $run(null);
 $check('Register 0 ohne Antwort: kein PV-Wert', false, isset($none['pv_total']));
 
 $mb = new Mb();
-$mb->r = [534 => 15550, 522 => 10, 523 => 1];
+$mb->r = [0 => 5, 534 => 15550, 522 => 10, 523 => 1];
 $hub = new Hub();
 (new IHUB_DeyeDriver())->readSlow($mb, $hub);
 $check('PV gesamt', 1555.0, $hub->v['e_pv_total']);
 $check('32 Bit, niederes Wort zuerst', 6554.6, $hub->v['e_buy_total']);
+$energy = function (int $type, ?int $fw) {
+    $mb = new Mb();
+    $mb->r = [0 => $type, 534 => 15550, 529 => 12];
+    if ($fw !== null) { $mb->r[15] = $fw; }
+    $hub = new Hub();
+    (new IHUB_DeyeDriver())->readSlow($mb, $hub);
+    return [$hub->v['e_pv_total'] ?? null, $hub->v['e_pv_day'] ?? null];
+};
+$check('HV ab 1098: ganze kWh', [15550.0, 12.0], $energy(6, 0x1098));
+$check('HV vor 1098: 0,1 kWh', [1555.0, 1.2], $energy(6, 0x1077));
+$check('LV: 0,1 kWh auch bei Firmware 1151', [1555.0, 1.2], $energy(5, 0x1151));
 exit($fails ? 1 : 0);

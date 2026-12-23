@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.99.15 (2026-12-23)
+
+- **Deye Hochvolt ab Firmware 1098: Die Energiezähler waren um den Faktor 10 zu klein.** Diese Geräte zählen in ganzen kWh (Register 15 nennt die Firmware). Ältere Firmware und Niedervolt bleiben bei 0,1 kWh. Ist Gerätetyp oder Firmware nicht lesbar, bleiben die Zähler stehen. Fund: slawa (Forum).
+- Wichtig für betroffene Geräte: Die Zählerstände springen mit dem Update auf den richtigen Wert. Im Archiv bitte die alten Werte dieser Variablen korrigieren und neu aggregieren.
+
 ## 0.99.14 (2026-12-23)
 
 - **Deye Hochvolt: Leistungen und Batteriespannung waren falsch.** Das Modul hat die Niedervolt-Skalierung verwendet. Hochvolt wird jetzt über Register 0 erkannt: PV- und Batterieleistung × 10, Batteriespannung in 0,1 V. Fund: slawa (Forum), SUN-15K-SG01HP3.
