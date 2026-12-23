@@ -88,7 +88,7 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
             ]],
             'GroupBat' => ['caption' => 'Battery (GEN24 hybrid: SOC, power, voltage)', 'vars' => [
                 ['bat_soc',   'Bat. SOC', 'F', 'FRO.Soc', true, 'bat', 'SunSpec Model 124 ChaState'],
-                ['bat_power', 'Bat. power (discharging + / charging -)', 'F', 'FRO.Watt', true, 'bat', 'SunSpec Model 160 Module 3+4'],
+                ['bat_power', 'Bat. power (discharging + / charging -)', 'F', 'FRO.Watt', true, 'bat', 'SunSpec Model 160 StCha/StDisCha'],
                 ['bat_volt',  'Bat. voltage', 'F', 'FRO.Volt', false, 'bat', 'SunSpec Model 160 Speicher-Modul DCV'],
             ]],
             'GroupDevice' => ['caption' => 'Device information', 'vars' => [
@@ -108,6 +108,39 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
     }
 
     // sunssf-Skalierungsfaktor auswerten (int16, 0x8000 = nicht implementiert).
+    /**
+     * Belegung der Model-160-Module: [PV-Modulindizes, Laden, Entladen].
+     * Erkannt wird am Namen (IDStr, Offset +1..+8): „StCha“ = Laden,
+     * „StDisCha“ = Entladen. Nennt das Gerät keine Speichermodule, gilt wie
+     * bisher: Modul 1+2 sind PV, 3+4 der Speicher.
+     */
+    private function mpptLayout($mb, $blk, int $len): array
+    {
+        $count = 0;
+        $pv = [];
+        $cha = null;
+        $dis = null;
+        for ($n = 0; 8 + $n * 20 + 20 <= $len; $n++) {
+            $name = '';
+            for ($i = 1; $i <= 8; $i++) {
+                $name .= pack('n', $mb->u16($blk, 8 + $n * 20 + $i));
+            }
+            $name = strtolower(trim(str_replace("\0", '', $name)));
+            if (strpos($name, 'stdischa') === 0) {
+                $dis = $n;
+            } elseif (strpos($name, 'stcha') === 0) {
+                $cha = $n;
+            } else {
+                $pv[] = $n;
+            }
+            $count++;
+        }
+        if ($cha === null || $dis === null) {
+            return [[0, 1], $count > 2 ? 2 : null, $count > 3 ? 3 : null];
+        }
+        return [$pv, $cha, $dis];
+    }
+
     private function sfVal($raw)
     {
         $v = ($raw > 32767) ? $raw - 65536 : $raw;
@@ -246,7 +279,7 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
             $mppt = $this->findModel($mb, 160);
             if ($mppt !== null) {
                 [$mbase, $mlen] = $mppt;
-                $readLen = min($mlen, 88);   // fester Kopf (8) + bis zu 4 Module à 20
+                $readLen = min($mlen, 108);  // fester Kopf (8) + bis zu 5 Module à 20 (Verto Plus)
                 $mblk = $mb->readHolding($mbase, $readLen);
                 if ($mblk !== null) {
                     // Multiple MPPT Extension (Model 160), offizielles Layout:
@@ -266,6 +299,11 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
                         return $this->scaledU16($mb, $mblk, $base + $inner, $sf);
                     };
 
+                    // Belegung je Modul aus dem Namen (IDStr) lesen: GEN24 hat
+                    // Speicher auf Modul 3+4, der Verto Plus auf 4+5 (Modul 3 ist
+                    // dort der dritte PV-Eingang).
+                    [$pvMods, $chaMod, $disMod] = $this->mpptLayout($mb, $mblk, $readLen);
+
                     if ($hub->GetPropBool('GroupPV')) {
                         $p1 = $modVal(0, 11, $dcwSf);
                         $p2 = $modVal(1, 11, $dcwSf);
@@ -275,24 +313,26 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
                         $hub->SetVarFloat('mppt2_volt',  (float)($modVal(1, 10, $dcvSf) ?? 0));
                         $hub->SetVarFloat('mppt2_curr',  (float)($modVal(1, 9, $dcaSf) ?? 0));
                         $hub->SetVarFloat('mppt2_power', (float)($p2 ?? 0));
-                        $hub->SetVarFloat('pv_total', (float)(($p1 ?? 0) + ($p2 ?? 0)));
+                        $pvSum = 0.0;
+                        foreach ($pvMods as $n) {
+                            $pvSum += (float)($modVal($n, 11, $dcwSf) ?? 0);
+                        }
+                        $hub->SetVarFloat('pv_total', $pvSum);
                     }
 
-                    // GEN24-Hybrid: Module 3 und 4 sind die Speicherkanäle
-                    // (Laden bzw. Entladen). Konvention im Modul: positiv =
-                    // Entladung (Leistung wird ans System abgegeben).
-                    if ($hub->GetPropBool('GroupBat')) {
-                        $charge    = $modVal(2, 11, $dcwSf);
-                        $discharge = $modVal(3, 11, $dcwSf);
+                    // Speicherkanäle. Konvention im Modul: positiv = Entladung
+                    // (Leistung wird ans System abgegeben).
+                    if ($hub->GetPropBool('GroupBat') && $chaMod !== null && $disMod !== null) {
+                        $charge    = $modVal($chaMod, 11, $dcwSf);
+                        $discharge = $modVal($disMod, 11, $dcwSf);
                         if ($charge !== null || $discharge !== null) {
                             $hub->SetVarFloat('bat_power', (float)(($discharge ?? 0) - ($charge ?? 0)));
                         }
-                        // Batteriespannung aus dem DCV der Speichermodule (2/3);
-                        // ist am aktiven Kanal belegt, daher den ersten gültigen
-                        // Wert nehmen.
-                        $bVolt = $modVal(2, 10, $dcvSf);
+                        // Batteriespannung aus dem DCV der Speichermodule; ist am
+                        // aktiven Kanal belegt, daher den ersten gültigen Wert.
+                        $bVolt = $modVal($chaMod, 10, $dcvSf);
                         if ($bVolt === null || $bVolt <= 0) {
-                            $bVolt = $modVal(3, 10, $dcvSf);
+                            $bVolt = $modVal($disMod, 10, $dcvSf);
                         }
                         if ($bVolt !== null && $bVolt > 0) {
                             $hub->SetVarFloat('bat_volt', (float)$bVolt);

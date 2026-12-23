@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.99.13 (2026-12-23)
+
+- **Fronius Verto Plus: Die Batterieleistung war falsch.** Das Modul hat in SunSpec Model 160 höchstens vier Module gelesen und Modul 3 als Laden, Modul 4 als Entladen genommen (Belegung des GEN24). Beim Verto Plus ist Modul 3 der dritte PV-Eingang: Die Ladeleistung erschien als Entladung, die Entladung fehlte. Jetzt werden bis zu fünf Module gelesen und Laden/Entladen am Modulnamen erkannt (`StCha`, `StDisCha`). Ohne diese Namen gilt die bisherige Belegung. Fund: micheljarre (Forum).
+- Die PV-Gesamtleistung zählt jetzt alle PV-Module, also auch Tracker 3. Eigene Variablen für Tracker 3 gibt es noch nicht.
+
 ## 0.99.12 (2026-12-20)
 
 - **Schlafende PV-Wechselrichter lösen keine Meldung „nicht erreichbar“ mehr aus.** Reine PV-Wechselrichter ohne Batterie antworten ohne Erzeugung oft nicht, nur Hybride mit Batterie bleiben ansprechbar. Seit 0.99.6 stand die Instanz deshalb jeden Abend auf Status 201 mit der Meldung „Hat sich die Adresse geändert?“ (Rückmeldung sieckendieck, Growatt). Jetzt bleibt es still, wenn das Gerät keine Batterie meldet (kein SOC über 0), der letzte PV-Wert höchstens 100 W betrug und überhaupt schon einmal ein PV-Wert gelesen wurde. „connected“ steht in dieser Zeit auf „falsch“, die Messwerte bleiben auf dem letzten Stand.
