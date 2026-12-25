@@ -75,14 +75,20 @@ class IHUB_ModbusTcpClient
 
     public function readHolding($startReg, $count)
     {
-        return $this->sync($this->reader)->readHolding($startReg, $count);
+        return $this->complete($this->sync($this->reader)->readHolding($startReg, $count), $count);
     }
 
     // Read Input Registers (FC 0x04) — Sungrow, Solis, Growatt, Solax trennen
     // Mess-/Input-Register (0x04) von Holding-/Steuerregistern (0x03).
     public function readInput($startReg, $count)
     {
-        return $this->sync($this->reader)->readInput($startReg, $count);
+        return $this->complete($this->sync($this->reader)->readInput($startReg, $count), $count);
+    }
+
+    // Eine zu kurze Antwort ist ein Lesefehler: die fehlenden Register würden sonst als 0 dekodiert.
+    private function complete($regs, $count)
+    {
+        return ($regs !== null && count($regs) < (int)$count) ? null : $regs;
     }
 
     public function writeSingle($reg, $value)

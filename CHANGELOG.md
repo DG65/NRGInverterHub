@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.99.16 (2026-12-25)
+
+- **GoodWe: Der Ladestand fiel zeitweise auf 0 %.** Ließ sich der Batterie-Block nicht lesen, schrieb das Modul 0 in Ladestand (gesamt, Batterie 1 und 2). Jetzt bleibt der letzte Wert stehen.
+- **Zu kurze Antworten gelten als Lesefehler (alle Hersteller, direkte TCP-Verbindung).** Bisher wurden fehlende Register als 0 verarbeitet. Der Weg über das Symcon-Gateway ist unverändert.
+- **GoodWe: Ein Backup-Block aus lauter 0xFFFF wird verworfen**, statt 6553,5 V und 655,35 Hz zu schreiben.
+- Archivwerte, die bereits falsch gespeichert sind, ändert das Update nicht.
+
 ## 0.99.15 (2026-12-23)
 
 - **Deye Hochvolt ab Firmware 1098: Die Energiezähler waren um den Faktor 10 zu klein.** Diese Geräte zählen in ganzen kWh (Register 15 nennt die Firmware). Ältere Firmware und Niedervolt bleiben bei 0,1 kWh. Ist Gerätetyp oder Firmware nicht lesbar, bleiben die Zähler stehen. Fund: slawa (Forum).

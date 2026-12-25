@@ -16,6 +16,8 @@ ok(IHUB_GoodweDriver::totalSoc(81, 60, true) === 71, 'Mittelwert wird gerundet')
 // Der Treiber entscheidet über Anwesenheit an der Spannung (BMS 47924 oder DSP 35262), nicht an der Gruppe allein.
 ok(strpos($src, "\$hub->SetVarInt('soc', self::totalSoc(\$soc1, \$soc2, \$bat2Active && \$v2 > 0));") !== false, 'readFast übergibt Anwesenheit: Gruppe an UND Spannung der zweiten Batterie > 0');
 ok(strpos($src, '$mb->u16($bms, 24)') !== false && strpos($src, '$mb->u16($bat2blk, 0)') !== false, 'Anwesenheit aus BMS-Spannung 47924 oder DSP-Spannung 35262');
+// Fehlt der BMS-Block, wird kein Ladestand geschrieben (sonst 0 % im Archiv, Fund ArchivDoktor 25.12.2026)
+ok(preg_match_all('/if \(\$bms !== null\) \{\s*\$hub->SetVarInt\(\'(soc|bat1_soc|bat2_soc)\'/', $src) === 3, 'soc, bat1_soc und bat2_soc werden nur mit BMS-Block geschrieben');
 // Leistung: Lesefehler (Höherwort verrutscht) wird verworfen, Grenze = 3 × Nennleistung des Geräts (dev_rated_w)
 class PHub { public $v = []; public $out = []; public $rated = 0; function GetVarInt($i) { return $i === 'dev_rated_w' ? $this->rated : 0; } function SetVarFloat($i, $x) { $this->v[$i] = $x; } function NoteOutlier($i, $x, $l) { $this->out[] = [$i, $x, $l]; } }
 $d = new IHUB_GoodweDriver; $rm = new ReflectionMethod($d, 'setPower');

@@ -463,7 +463,10 @@ class IHUB_GoodweDriver implements IHUB_InverterDriverInterface
         // Batterie 2 zählt für den Gesamt-SOC nur, wenn sie wirklich da ist (Spannung > 0, BMS oder DSP). Eine abwesende zweite Batterie liefert
         // überall 0 und halbierte den Gesamt-SOC (Fund 22.11.2026: eine Batterie mit 62 % zeigte 31 %, weil die Gruppe "Batterie 2" an war).
         $v2 = (($bms !== null) ? $mb->u16($bms, 24) : 0) + (($bat2blk !== null) ? $mb->u16($bat2blk, 0) : 0);
-        $hub->SetVarInt('soc', self::totalSoc($soc1, $soc2, $bat2Active && $v2 > 0));
+        // Ohne BMS-Block bleibt der letzte Ladestand stehen: eine 0 wäre ein erfundener Wert (Fund ArchivDoktor 25.12.2026).
+        if ($bms !== null) {
+            $hub->SetVarInt('soc', self::totalSoc($soc1, $soc2, $bat2Active && $v2 > 0));
+        }
 
         if ($hub->GetPropBool('EnableTracker1')) {
             $hub->SetVarFloat('pv1_voltage', $mb->u16($inv, 0) / 10.0);
@@ -531,8 +534,8 @@ class IHUB_GoodweDriver implements IHUB_InverterDriverInterface
             $hub->SetVarFloat('bat1_curr', $mb->s16($bat1blk, 7)  / 10.0);
             $this->setPower($hub, 'bat1_pwr',  (float)$mb->s32($bat1blk, 8));
             $hub->SetVarInt('bat1_mode',   $mb->u16($bat1blk, 10));
-            $hub->SetVarInt('bat1_soc',  (int)round($soc1));
             if ($bms !== null) {
+                $hub->SetVarInt('bat1_soc',  (int)round($soc1));
                 $hub->SetVarInt('bat1_soh',  $mb->u16($bms, 9));
                 $hub->SetVarFloat('bat1_temp', $mb->s16($bms, 10) / 10.0);
                 $hub->SetVarFloat('bat1_bms_volt', $mb->u16($bms, 6) / 10.0);
@@ -570,8 +573,8 @@ class IHUB_GoodweDriver implements IHUB_InverterDriverInterface
             $hub->SetVarFloat('bat2_curr', $mb->s16($bat2blk, 1)  / 10.0);
             $this->setPower($hub, 'bat2_pwr',  (float)$mb->s32($bat2blk, 2));
             $hub->SetVarInt('bat2_mode',   $mb->u16($bat2blk, 4));
-            $hub->SetVarInt('bat2_soc',  (int)round($soc2));
             if ($bms !== null) {
+                $hub->SetVarInt('bat2_soc',  (int)round($soc2));
                 $hub->SetVarInt('bat2_soh',  $mb->u16($bms, 27));
                 $hub->SetVarFloat('bat2_temp', $mb->s16($bms, 28) / 10.0);
                 $hub->SetVarFloat('bat2_bms_volt', $mb->u16($bms, 24) / 10.0);
@@ -627,7 +630,8 @@ class IHUB_GoodweDriver implements IHUB_InverterDriverInterface
 
         if ($hub->GetPropBool('GroupBackup')) {
             $bkPhase = $mb->readHolding(35145, 26);
-            if ($bkPhase !== null) {
+            // Block aus lauter 0xFFFF = Lesefehler, sonst stünden 6553,5 V und 655,35 Hz im Archiv; der alte Stand bleibt.
+            if ($bkPhase !== null && count(array_diff($bkPhase, [0xFFFF])) > 0) {
                 $hub->SetVarFloat('backup_l1_volt', $mb->u16($bkPhase, 0)  / 10.0);
                 $hub->SetVarFloat('backup_l1_curr', $mb->u16($bkPhase, 1)  / 10.0);
                 $hub->SetVarFloat('backup_l1_freq', $mb->u16($bkPhase, 2)  / 100.0);

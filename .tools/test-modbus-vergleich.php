@@ -62,7 +62,7 @@ function scenario(string $class, int $port, array $srv, bool $batch): array
     return $o;
 }
 
-$accepted = ['split' => 'der alte Client las die Schreibantwort mit einem einzigen fread(64): kam sie in Stücken, galt sie als "keine Antwort" (Fehler des alten Clients, der neue liest exakt nach Frame-Länge)', 'split mit Batch' => 'dto.'];   // 'Modus/Abschnitt' => Begründung
+$accepted = ['split' => 'der alte Client las die Schreibantwort mit einem einzigen fread(64): kam sie in Stücken, galt sie als "keine Antwort" (Fehler des alten Clients, der neue liest exakt nach Frame-Länge)', 'split mit Batch' => 'dto.', 'shortdata' => 'seit 0.99.16 gilt eine zu kurze Antwort als Lesefehler (vorher wurden fehlende Register als 0 dekodiert)', 'shortdata mit Batch' => 'dto.'];   // 'Modus/Abschnitt' => Begründung
 foreach (['normal', 'dropafter1', 'exception', 'wexception', 'stray', 'wstray', 'badfc', 'shortdata', 'split'] as $mode) {
     foreach ([false, true] as $batch) {
         $label = "$mode" . ($batch ? ' mit Batch' : '');
