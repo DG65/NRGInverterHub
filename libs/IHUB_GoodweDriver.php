@@ -396,6 +396,23 @@ class IHUB_GoodweDriver implements IHUB_InverterDriverInterface
         }
     }
 
+    // Manche Geräte melden in 35301 stundenlang 0, obwohl die MPPT liefern (Fund 26.12.2026).
+    // Dann gilt die Summe der MPPT 1-3, unabhängig von den angelegten Tracker-Variablen.
+    // Unter 50 W bleibt es bei 0, damit nachts kein Rauschen als PV erscheint.
+    private static function pvTotal($mb, $pvext, $mpptBlk)
+    {
+        $total = (float)$mb->u32($pvext, 0);
+        if ($total > 0 || $mpptBlk === null) {
+            return $total;
+        }
+        $sum = 0;
+        foreach ([5, 6, 7] as $i) {
+            $w = $mb->u16($mpptBlk, $i);
+            $sum += ($w === 0xFFFF) ? 0 : $w;
+        }
+        return $sum >= 50 ? (float)$sum : 0.0;
+    }
+
     private function readFastInner($mb, $hub){
         $inv     = $mb->readHolding(35103, 42);
         $bat1blk = $mb->readHolding(35174, 18);
@@ -419,9 +436,6 @@ class IHUB_GoodweDriver implements IHUB_InverterDriverInterface
             $hub->SetVarBool('connected', false);
             return false;
         }
-
-        $pvTotal = ($pvext !== null) ? (float)$mb->u32($pvext, 0) : 0.0;
-        $hub->SetVarFloat('pv_total', $pvTotal);
 
         $derateBlk = $mb->readHolding(45263, 1);
         if ($derateBlk !== null) {
@@ -490,6 +504,10 @@ class IHUB_GoodweDriver implements IHUB_InverterDriverInterface
         // Firmware-Quirk (live verifiziert): Requests ab Register 35333+
         // liefern für 35338/35339 nur 0xFFFF. Ab 35332 oder früher stabil.
         $mpptBlk = $mb->readHolding(35332, 16);
+        // Ohne Block 35301 bleibt der letzte Wert stehen (keine 0 ins Archiv).
+        if ($pvext !== null) {
+            $hub->SetVarFloat('pv_total', self::pvTotal($mb, $pvext, $mpptBlk));
+        }
         if ($mpptBlk !== null) {
             if ($hub->GetPropBool('EnableTracker1')) {
                 $hub->SetVarFloat('mppt1_power',   (float)$mb->u16($mpptBlk, 5));

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.99.17 (2026-12-26)
+
+- **GoodWe: PV-Gesamtleistung 0, obwohl die Anlage erzeugt.** Meldet der Wechselrichter in der Gesamtleistung 0 und die MPPT liefern zusammen mindestens 50 W, gilt jetzt die Summe der drei MPPT. Die Energiezähler „PV heute“ und „PV gesamt“ kommen weiter vom Gerät.
+- **GoodWe: Ein Lesefehler schreibt keine 0 W mehr in die PV-Gesamtleistung**, der letzte Wert bleibt stehen.
+
 ## 0.99.16 (2026-12-25)
 
 - **GoodWe: Der Ladestand fiel zeitweise auf 0 %.** Ließ sich der Batterie-Block nicht lesen, schrieb das Modul 0 in Ladestand (gesamt, Batterie 1 und 2). Jetzt bleibt der letzte Wert stehen.

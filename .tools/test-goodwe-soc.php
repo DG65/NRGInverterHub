@@ -32,4 +32,14 @@ ok($h->v['bat_total_pwr'] === 8430365.0 && $h->out === [], 'Nennleistung noch ni
 $h = new PHub; $h->rated = 29900; $rm->invoke($d, $h, 'bat_total_pwr', 3000000.0); $rm->invoke($d, $h, 'bat_total_pwr', -3000000.0);
 ok($h->v === [] && count($h->out) === 2, 'auch negative Ausreißer werden verworfen');
 ok(strpos($src, "\$this->setPower(\$hub, 'bat_total_pwr', (float)(\$b1p + \$b2p));") !== false && strpos($src, "\$this->setPower(\$hub, 'ac_power',") !== false, 'bat_total_pwr, bat1_pwr, bat2_pwr und ac_power laufen über setPower');
+// PV gesamt: Ersatz aus den MPPT, wenn 35301 0 meldet
+class PMb { function u16($r, $i) { return $r[$i]; } function u32($r, $i) { return ($r[$i] << 16) | $r[$i + 1]; } }
+$pv = new ReflectionMethod($d, 'pvTotal'); $mbx = new PMb;
+$mppt = function ($a, $b, $c) { $r = array_fill(0, 16, 0); $r[5] = $a; $r[6] = $b; $r[7] = $c; return $r; };
+ok($pv->invoke(null, $mbx, [0, 2669], $mppt(1000, 900, 800)) === 2669.0, 'Gesamtwert vorhanden: er gilt, nicht die MPPT-Summe');
+ok($pv->invoke(null, $mbx, [0, 0], $mppt(317, 211, 180)) === 708.0, 'Gesamtwert 0, MPPT liefern: Summe 708 W');
+ok($pv->invoke(null, $mbx, [0, 0], $mppt(20, 29, 0)) === 0.0, 'unter 50 W bleibt 0');
+ok($pv->invoke(null, $mbx, [0, 0], $mppt(65535, 300, 65535)) === 300.0, '0xFFFF zählt nicht mit');
+ok($pv->invoke(null, $mbx, [0, 0], null) === 0.0, 'ohne MPPT-Block bleibt 0');
+ok(strpos($src, "if (\$pvext !== null) {\n            \$hub->SetVarFloat('pv_total'") !== false, 'ohne Block 35301 wird pv_total nicht geschrieben');
 echo $fail === 0 ? "ALLES OK\n" : "$fail FEHLER\n"; exit($fail === 0 ? 0 : 1);
