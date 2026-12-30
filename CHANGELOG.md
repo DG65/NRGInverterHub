@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.99.18 (2026-12-30)
+
+- **Deye Fernmodus: Ein einzelner Lesefehler schaltet die Fernsteuerung nicht mehr ab.** Antwortete das Register 1100 einmal nicht, galt der schon erkannte Fernmodus bis zum nächsten langsamen Durchlauf als nicht vorhanden, und das Energiemanagement konnte nicht steuern. Jetzt bleibt der letzte Stand stehen.
+
 ## 0.99.17 (2026-12-26)
 
 - **GoodWe: PV-Gesamtleistung 0, obwohl die Anlage erzeugt.** Meldet der Wechselrichter in der Gesamtleistung 0 und die MPPT liefern zusammen mindestens 50 W, gilt jetzt die Summe der drei MPPT. Die Energiezähler „PV heute“ und „PV gesamt“ kommen weiter vom Gerät.

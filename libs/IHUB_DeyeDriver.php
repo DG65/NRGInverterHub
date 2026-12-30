@@ -257,7 +257,7 @@ class IHUB_DeyeDriver implements IHUB_InverterDriverInterface
 
     private function refreshRemote($mb, $hub): void
     {
-        $adapter = new IHUB_RemoteDeye();
+        $adapter = new IHUB_RemoteDeye($hub);
         $cap = $adapter->capability($mb);
         if ($cap === null) {
             return;

@@ -83,6 +83,7 @@ class SimFox extends SimBase
 class SimDeye extends SimBase
 {
     public $notAvailable = false;   // 1100 liefert 0x0500
+    public $drop1100 = false;       // 1100 antwortet nicht, andere Register schon
     public function __construct()
     {
         parent::__construct();
@@ -92,6 +93,7 @@ class SimDeye extends SimBase
     }
     public function readHolding($start, $count)
     {
+        if ($this->drop1100 && (int)$start === 1100) { return null; }
         if ($this->notAvailable && (int)$start === 1100) { $this->reads[] = [3, 1100, (int)$count, 1]; return array_fill(0, (int)$count, 0x0500); }
         return parent::readHolding($start, $count);
     }
@@ -406,6 +408,10 @@ $mb = new SimDeye(); $hub = hubFor(['rc_version' => 1, 'ctl_rc_mode' => 2]); $de
 ref_ok($mb->writes === [['multi', 1100, [0]]] && $hub->vars['ctl_rc_mode'][1] === 0, 'Deye: Modus 0 schreibt nur 1100 := 0');
 $mb = new SimDeye(); $mb->notAvailable = true; $hub = hubFor(); $deye->readSlow($mb, $hub);
 ref_ok($hub->vars['rc_available'][1] === false && $hub->vars['rc_version'][1] === 0, 'Deye: 1100 liest 0x0500: Fernmodus nicht verfügbar');
+$mb = new SimDeye(); $mb->regs[3][0] = 0x0006; $hub = hubFor(); $deye->readSlow($mb, $hub); $mb->drop1100 = true; $deye->readSlow($mb, $hub);
+ref_ok($hub->vars['rc_available'][1] === true && $hub->vars['rc_version'][1] === 1 && $hub->vars['rc_failsafe_decl_sec'][1] > 0, 'Deye: einzelner Lesefehler auf 1100 nimmt den erkannten Fernmodus nicht weg');
+$mb = new SimDeye(); $mb->regs[3][0] = 0x0006; $mb->drop1100 = true; $hub = hubFor(); $deye->readSlow($mb, $hub);
+ref_ok($hub->vars['rc_available'][1] === false, 'Deye: nie erkannt und 1100 antwortet nicht: Fernmodus nicht verfügbar');
 $mb = new SimDeye(); $mb->regs[3][1100] = 0xFFFF; $hub = hubFor(); $deye->readSlow($mb, $hub);
 ref_ok($hub->vars['rc_available'][1] === true && $hub->vars['rc_status'][1] === 0 && $hub->vars['rc_active'][1] === false && $hub->vars['rc_rated_w'][1] === 10000, 'Deye: 1100 liest 0xFFFF (nie eingeschaltet): vorhanden, Status aus, Nennleistung gelesen');
 $mb = new SimDeye(); $mb->regs[3][1100] = 0xFFFF; $hub = hubFor(['rc_version' => 1, 'rc_rated_w' => 10000, 'ctl_rc_w' => 2000]); $deye->writeControl($mb, $hub, 'ctl_rc_mode', 2);
