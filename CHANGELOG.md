@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.99.20 (2027-01-01)
+
+- **SMA: Hinweis bei ausbleibender Antwort.** Der Verbindungstest und das README nennen jetzt den hängenden Modbus-Dienst und den nötigen Neustart.
+
 ## 0.99.19 (2027-01-01)
 
 - **Monats- und Jahreszähler blieben nach dem Wechsel auf dem alten Wert.** Der Zählerschutz verwarf die planmäßige 0 als Ausreißer und meldete das bei jeder Abfrage, bis die erste Energie erzeugt war (Fund dallard, Kostal). Jetzt gilt die 0, wenn sich der alte Stand zuletzt im Vormonat bzw. Vorjahr geändert hat. Bereits archivierte Werte ändert das Update nicht.

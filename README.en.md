@@ -3,7 +3,7 @@
 [Deutsche Version: README.md](README.md)
 
 ![Symcon](https://img.shields.io/badge/Symcon-PHP%20module-blue)
-![Module version](https://img.shields.io/badge/Version-0.99.19-informational)
+![Module version](https://img.shields.io/badge/Version-0.99.20-informational)
 ![Symcon version](https://img.shields.io/badge/Symcon-%E2%89%A5%209.0-orange)
 ![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-lightgrey)
 [![PayPal](https://img.shields.io/badge/PayPal-Donate-blue?logo=paypal)](https://paypal.me/DietmarGureth)
@@ -181,6 +181,13 @@ purely via SunSpec). `FroniusDriver` and `SmaDriver` therefore walk the model ch
 register 40000 in every read cycle (common block, then model ID + length per block) instead of
 using fixed addresses. This is somewhat slower than with the other manufacturers but the most
 reliable way.
+
+## SMA: inverter stops answering
+
+If an SMA inverter stops answering although its web interface still works, its Modbus service is
+often stuck. A restart helps. With hybrid and battery inverters the battery is then no longer
+controlled and does nothing; they have to be without power on both the AC
+and the DC side for 15 to 20 minutes. Follow the shutdown order in the device manual.
 
 ## Related projects
 

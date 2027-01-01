@@ -674,7 +674,12 @@ class InverterHub extends IPSModule
         // Ein Treiber meldet einen Fehlschlag mit false (oder mit einer Ausnahme, s. o.).
         if ($ok === false && $this->CountsReadFailures()) {
             $this->CountReadFailure();
-            return IHUB_Text::t('⚠️ No usable answer from the device at %s.', $this->ReadPropertyString('Host'));
+            $msg = IHUB_Text::t('⚠️ No usable answer from the device at %s.', $this->ReadPropertyString('Host'));
+            // SMA: der Modbus-Dienst haengt gelegentlich, waehrend die Weboberflaeche weiterlaeuft.
+            if ($this->ReadPropertyString('Manufacturer') === 'sma') {
+                $msg .= "\n" . IHUB_Text::t('SMA: if the web interface still works, the Modbus service of the inverter is often stuck. A restart helps. With hybrid and battery inverters the battery is then no longer controlled and does nothing; they have to be without power on both the AC and the DC side for 15 to 20 minutes.');
+            }
+            return $msg;
         }
         $this->ClearUnreachable();
         $this->ClearReadProblem();

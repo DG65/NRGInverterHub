@@ -3,7 +3,7 @@
 [English version: README.en.md](README.en.md)
 
 ![Symcon](https://img.shields.io/badge/Symcon-PHP--Modul-blue)
-![Modul Version](https://img.shields.io/badge/Version-0.99.19-informational)
+![Modul Version](https://img.shields.io/badge/Version-0.99.20-informational)
 ![Symcon Version](https://img.shields.io/badge/Symcon-%E2%89%A5%209.0-orange)
 ![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-lightgrey)
 [![PayPal](https://img.shields.io/badge/PayPal-Spenden-blue?logo=paypal)](https://paypal.me/DietmarGureth)
@@ -183,6 +183,14 @@ SMA Sunny Tripower ebenfalls rein über SunSpec anspricht). `FroniusDriver` und 
 durchlaufen deshalb bei jedem Lesezyklus die Modellkette ab Basisregister 40000 (Common Block,
 dann Model-ID + Länge je Block), statt feste Adressen zu verwenden. Das ist etwas langsamer als
 bei den anderen Herstellern, aber der zuverlässigste Weg.
+
+## SMA: Wechselrichter antwortet nicht mehr
+
+Antwortet ein SMA-Wechselrichter nicht mehr, obwohl seine Weboberfläche läuft, hängt oft sein
+Modbus-Dienst. Ein Neustart hilft. Bei Hybrid- und Batterie-Wechselrichtern wird die Batterie dann
+nicht mehr angesteuert und tut nichts mehr; sie müssen für den Neustart 15 bis 20
+Minuten auf AC- und DC-Seite spannungsfrei sein. Beim Abschalten die Reihenfolge aus der
+Anleitung des Geräts einhalten.
 
 ## Verwandte Projekte
 
