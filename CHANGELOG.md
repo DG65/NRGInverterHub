@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.99.19 (2027-01-01)
+
+- **Monats- und Jahreszähler blieben nach dem Wechsel auf dem alten Wert.** Der Zählerschutz verwarf die planmäßige 0 als Ausreißer und meldete das bei jeder Abfrage, bis die erste Energie erzeugt war (Fund dallard, Kostal). Jetzt gilt die 0, wenn sich der alte Stand zuletzt im Vormonat bzw. Vorjahr geändert hat. Bereits archivierte Werte ändert das Update nicht.
+
 ## 0.99.18 (2026-12-30)
 
 - **Deye Fernmodus: Ein einzelner Lesefehler schaltet die Fernsteuerung nicht mehr ab.** Antwortete das Register 1100 einmal nicht, galt der schon erkannte Fernmodus bis zum nächsten langsamen Durchlauf als nicht vorhanden, und das Energiemanagement konnte nicht steuern. Jetzt bleibt der letzte Stand stehen.

@@ -3178,7 +3178,14 @@ $json = json_encode([
             // Reset als Ausreisser wertete). Erkennung generisch ueber die Endung
             // "_day", herstellerunabhaengig, kein Treiber-Sonderfall.
             $isDailyCounter = (substr($ident, -4) === '_day');
-            if ($this->IsEnergyIdent($ident) && !$isDailyCounter) {
+            // Monats- und Jahreszaehler (Forum dallard, 01.01.2027, Kostal) springen ebenfalls planmaessig auf 0,
+            // aber nur am Periodenwechsel: die 0 gilt, wenn sich der alte Stand zuletzt in der Vorperiode geaendert hat.
+            $periodReset = false;
+            if ($value < 0.001 && preg_match('/_(month|year)$/', $ident, $period)) {
+                $start = strtotime($period[1] === 'month' ? 'first day of this month 00:00' : 'first day of january this year 00:00');
+                $periodReset = IPS_GetVariable($vid)['VariableChanged'] < $start;
+            }
+            if ($this->IsEnergyIdent($ident) && !$isDailyCounter && !$periodReset) {
                 $prevKwh = (float)@GetValueFloat($vid);
                 if ($this->ReadPropertyBoolean('EnergyUnitWh')) {
                     $prevKwh /= 1000.0;

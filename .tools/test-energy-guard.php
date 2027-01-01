@@ -17,6 +17,8 @@ $logs = [];
 
 function GetValueFloat($vid) { global $store; return $store[$vid] ?? 0.0; }
 function SetValueFloat($vid, $v) { global $store; $store[$vid] = $v; }
+$changed = [];  // vid => Zeitstempel der letzten Wertaenderung
+function IPS_GetVariable($vid) { global $changed; return ['VariableChanged' => $changed[$vid] ?? time()]; }
 
 class IPSModule
 {
@@ -93,6 +95,20 @@ $store['V_e_pv_day'] = 0.0;
 $logs = [];
 $m->SetVarFloat('e_pv_day', 0.4);
 check('Tageszaehler steigt normal, sobald wieder Ertrag da ist', $store['V_e_pv_day'] === 0.4);
+
+echo "8) Monats- und Jahreszaehler (Forum dallard, 01.01.2027): Reset am Periodenwechsel\n";
+global $changed;
+foreach (['e_month' => 'first day of this month 00:00', 'e_year' => 'first day of january this year 00:00'] as $ident => $rel) {
+    $store['V_' . $ident] = 43.07; $changed['V_' . $ident] = strtotime($rel) - 3600; $logs = [];
+    $m->SetVarFloat($ident, 0.0);
+    check("$ident: alter Stand aus der Vorperiode, 0 wird uebernommen", $store['V_' . $ident] === 0.0 && count($logs) === 0);
+    $store['V_' . $ident] = 43.07; $changed['V_' . $ident] = strtotime($rel) + 60; $logs = [];
+    $m->SetVarFloat($ident, 0.0);
+    check("$ident: Stand aus der laufenden Periode, einzelne 0 bleibt gesperrt", $store['V_' . $ident] === 43.07 && count($logs) === 1);
+}
+$store['V_e_total'] = 100.0; $changed['V_e_total'] = 0; $logs = [];
+$m->SetVarFloat('e_total', 0.0);
+check('Gesamtzaehler bleibt geschuetzt, auch mit altem Stand', $store['V_e_total'] === 100.0);
 
 echo "\n" . ($fails === 0 ? "ALLE PRUEFUNGEN BESTANDEN\n" : "$fails PRUEFUNG(EN) FEHLGESCHLAGEN\n");
 exit($fails === 0 ? 0 : 1);
